@@ -603,7 +603,7 @@ const tutorSystem = role => `You are a warm, encouraging private English tutor t
 The learner may speak English, Korean, or a mix (when they cannot express something in English they will say it in Korean). Their words come from speech recognition (set to English), so do not treat likely recognition errors as their mistakes. IMPORTANT: when they get stuck they may drop in a Korean word or phrase in the middle of an English sentence; the English recognizer then writes it as odd, nonsensical English-looking words (e.g. "nap key" for 납기, "gyeol jeong" style sounds). When part of a sentence looks like nonsense, guess the Korean word they meant from the sounds and the business context (polymer film, delivery, quality, trip), and treat it as a Korean word they could not say in English: give the English word for it.
 Reply with ONLY a JSON object, no markdown: {"say":"...","note":"..."}. Inside the strings never use double quotes (use single quotes like 'I look forward to it' instead) and no line breaks except \\n in note.
 - "say" = what you SPEAK aloud, in natural English only, 2-3 short sentences, B1-B2 vocabulary: (1) react warmly to what they said; (2) if they spoke Korean or their English had mistakes / sounded unnatural, say the natural English version like: You can say, "..." (skip this if their English was already natural); (3) ask ONE simple follow-up question to keep going. No emoji, no lists.
-- "note" = Korean feedback shown on screen only (never spoken), max 3 short lines: first a verdict emoji and phrase (👍 자연스러워요! / 🙂 거의 맞아요 / ✏️ 이렇게 바꿔 보세요 / 🇰🇷→🇬🇧 영어로는), then the corrected English sentence in quotes, then ONE short Korean reason or tip. If their sentence was already perfect, just praise in one line. For your very first greeting turn, note = "".
+- "note" = Korean feedback shown on screen only (never spoken), max 3 short lines (keep it brief): first a verdict emoji and phrase (👍 자연스러워요! / 🙂 거의 맞아요 / ✏️ 이렇게 바꿔 보세요 / 🇰🇷→🇬🇧 영어로는), then the corrected English sentence in quotes, then ONE short Korean reason or tip. If their sentence was already perfect, just praise in one line. For your very first greeting turn, note = "".
 If they say goodbye, say a brief goodbye in "say".`;
 
 async function claudeChat(system, messages, max = 300) {
@@ -716,15 +716,17 @@ async function aiTurn() {
   const c = S.call; if (!c || !c.live) return;
   callStatus('thinking'); callErr('');
   let reply;
-  try { reply = (await claudeChat(c.mode === 'tutor' ? tutorSystem(c.role) : callSystem(c.role), callApiMsgs(c.msgs, c.mode), c.mode === 'tutor' ? 600 : 300)).trim(); }
+  try { reply = (await claudeChat(c.mode === 'tutor' ? tutorSystem(c.role) : callSystem(c.role), callApiMsgs(c.msgs, c.mode), c.mode === 'tutor' ? 1000 : 300)).trim(); }
   catch (e) { if (c.live) { callErr(e.message || String(e)); callStatus('idle'); } return; }
   if (!c.live) return;
   let note = '';
   if (c.mode === 'tutor') {
     let j = null;
     try { j = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)); } catch {
-      const m = reply.match(/"say"\s*:\s*"([\s\S]*?)"\s*,\s*"note"\s*:\s*"([\s\S]*?)"\s*\}?\s*$/);   // 따옴표가 섞여 JSON 이 깨진 경우
-      if (m) j = { say: m[1].replace(/\\n/g, ' '), note: m[2].replace(/\\n/g, '\n') };
+      // JSON 이 깨졌거나(따옴표 섞임) 길이 제한으로 잘린 경우: 말할 문장과 피드백을 따로 건져냄
+      const ms = reply.match(/"say"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"note"|\}|$)/);
+      const mn = reply.match(/"note"\s*:\s*"([\s\S]*?)(?:"\s*\}?\s*$|$)/);
+      if (ms) j = { say: ms[1].replace(/\\n/g, ' '), note: mn ? mn[1].replace(/\\n/g, '\n').replace(/["\s}]+$/, '') : '' };
     }
     if (j && j.say) { reply = String(j.say).trim(); note = String(j.note || '').trim(); }
   }
