@@ -601,7 +601,7 @@ The user's words come from speech recognition, so interpret garbled words charit
 
 const tutorSystem = role => `You are a warm, encouraging private English tutor talking with a Korean polymer (PP) researcher who is practicing business-trip English by voice. Topic / situation for practice: ${role}.
 The learner may speak English, Korean, or a mix (when they cannot express something in English they will say it in Korean). Their words come from speech recognition (set to English), so do not treat likely recognition errors as their mistakes. IMPORTANT: when they get stuck they may drop in a Korean word or phrase in the middle of an English sentence; the English recognizer then writes it as odd, nonsensical English-looking words (e.g. "nap key" for 납기, "gyeol jeong" style sounds). When part of a sentence looks like nonsense, guess the Korean word they meant from the sounds and the business context (polymer film, delivery, quality, trip), and treat it as a Korean word they could not say in English: give the English word for it.
-Reply with ONLY a JSON object, no markdown: {"say":"...","note":"..."}
+Reply with ONLY a JSON object, no markdown: {"say":"...","note":"..."}. Inside the strings never use double quotes (use single quotes like 'I look forward to it' instead) and no line breaks except \\n in note.
 - "say" = what you SPEAK aloud, in natural English only, 2-3 short sentences, B1-B2 vocabulary: (1) react warmly to what they said; (2) if they spoke Korean or their English had mistakes / sounded unnatural, say the natural English version like: You can say, "..." (skip this if their English was already natural); (3) ask ONE simple follow-up question to keep going. No emoji, no lists.
 - "note" = Korean feedback shown on screen only (never spoken), max 3 short lines: first a verdict emoji and phrase (👍 자연스러워요! / 🙂 거의 맞아요 / ✏️ 이렇게 바꿔 보세요 / 🇰🇷→🇬🇧 영어로는), then the corrected English sentence in quotes, then ONE short Korean reason or tip. If their sentence was already perfect, just praise in one line. For your very first greeting turn, note = "".
 If they say goodbye, say a brief goodbye in "say".`;
@@ -720,7 +720,14 @@ async function aiTurn() {
   catch (e) { if (c.live) { callErr(e.message || String(e)); callStatus('idle'); } return; }
   if (!c.live) return;
   let note = '';
-  if (c.mode === 'tutor') { try { const j = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)); if (j.say) { reply = String(j.say).trim(); note = String(j.note || '').trim(); } } catch { /* JSON 이 아니면 전체를 말하기 문장으로 */ } }
+  if (c.mode === 'tutor') {
+    let j = null;
+    try { j = JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)); } catch {
+      const m = reply.match(/"say"\s*:\s*"([\s\S]*?)"\s*,\s*"note"\s*:\s*"([\s\S]*?)"\s*\}?\s*$/);   // 따옴표가 섞여 JSON 이 깨진 경우
+      if (m) j = { say: m[1].replace(/\\n/g, ' '), note: m[2].replace(/\\n/g, '\n') };
+    }
+    if (j && j.say) { reply = String(j.say).trim(); note = String(j.note || '').trim(); }
+  }
   c.msgs.push(note ? { r: 'ai', t: reply, n: note } : { r: 'ai', t: reply }); saveCall(c); renderCallLog();
   if (c.mute) { listenTurn(); return; }
   callStatus('speaking');
@@ -750,12 +757,17 @@ async function endCall() {
 async function makeCallSummary(id) {
   const calls = store.get('calls', []); const c = calls.find(x => x.id === id); if (!c) return;
   const tr = c.msgs.map(m => (m.r === 'ai' ? 'AI: ' : 'ME: ') + m.t + (m.n ? '\nNOTE: ' + m.n.replace(/\n/g, ' ') : '')).join('\n');
-  const t = await claudeChat('You are an English coach for a Korean learner. Output ONLY valid JSON, no markdown.',
+  let j0 = null, lastErr = null;
+  for (let k = 0; k < 3 && !j0; k++) {
+  const t = await claudeChat('You are an English coach for a Korean learner. Output ONLY valid JSON, no markdown. Inside JSON string values never use double quotes (use single quotes instead) and never use line breaks.',
     [{ role: 'user', content: `Below is a phone-practice conversation between a Korean learner (ME) and a partner (AI).
 Return JSON exactly like: {"summary":"한국어로 2~3문장 요약","phrases":[{"en":"useful English expression from the call, or a more natural version of what ME tried to say","ko":"한국어 뜻","tip":"한국어 한 줄 설명(쓰임/뉘앙스)"}],"fixes":[{"me":"what ME said (only if it had a real mistake or sounded unnatural)","better":"natural version","why":"한국어 이유"}]}
 Lines in ME may be Korean (Hangul): for those, put the natural English expression in phrases. Lines starting with 'NOTE:' are tutor feedback. Give 5-8 phrases and up to 5 fixes (empty array if none).
-${tr}` }], 1800);
-  const j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+${tr}` }], 2500);
+  try { j0 = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch (e) { lastErr = e; }
+  }
+  if (!j0) throw lastErr || new Error('정리 형식 오류');
+  const j = j0;
   const arr = store.get('calls', []); const i = arr.findIndex(x => x.id === id);
   if (i >= 0) { arr[i].summary = { summary: j.summary || '', phrases: j.phrases || [], fixes: j.fixes || [] }; store.set('calls', arr); }
 }
