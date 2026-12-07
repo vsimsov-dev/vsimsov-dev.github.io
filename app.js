@@ -701,8 +701,8 @@ function renderCallLive() {
   renderCallLog(); callStatus(c.status);
   const tick = () => { const el = $('#callTime'); if (!c.live || !el) return; const s = Math.floor((Date.now() - c.ts) / 1000); el.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; setTimeout(tick, 1000); };
   tick();
-  $('#callMic').onclick = () => { if (c.status === 'listening' && rec) rec.stop(); else { c.idle = 0; listenTurn(); } };
-  $('#callKo').onclick = () => { if (c.status === 'thinking') return; speechSynthesis.cancel(); c.idle = 0; listenTurn('ko-KR'); };
+  $('#callMic').onclick = () => { if (c.status === 'listening' && rec) { c.send = true; rec.stop(); } else { c.idle = 0; listenTurn(); } };
+  $('#callKo').onclick = () => { if (c.status === 'thinking') return; if (c.status === 'listening' && rec) { c.hold = true; rec.stop(); return; } speechSynthesis.cancel(); c.idle = 0; listenTurn('ko-KR'); };
   $('#callMute').onclick = e => { c.mute = !c.mute; e.target.textContent = c.mute ? '🔇 상대 음성 꺼짐' : '🔊 상대 음성 켜짐'; if (c.mute) speechSynthesis.cancel(); };
   const send = () => { const v = $('#callType').value.trim(); if (!v || c.status === 'thinking') return; if (rec) { try { rec.abort(); } catch {} rec = null; } speechSynthesis.cancel(); $('#callType').value = ''; userSaid(v); };
   $('#callSend').onclick = send; $('#callType').onkeydown = e => { if (e.key === 'Enter') send(); };
@@ -710,7 +710,9 @@ function renderCallLive() {
 }
 function userSaid(t) {
   const c = S.call; if (!c || !c.live) return;
-  c.msgs.push({ r: 'me', t }); c.idle = 0; saveCall(c); renderCallLog(); aiTurn();
+  const full = ((c.pending || '') + ' ' + (t || '')).trim(); c.pending = ''; if (!full) { callStatus('idle'); return; }   // 앞서 말한 영어/한국어 조각을 합쳐서 한 번에 보냄
+  const lv = $('#callLive'); if (lv) lv.textContent = '';
+  c.msgs.push({ r: 'me', t: full }); c.idle = 0; saveCall(c); renderCallLog(); aiTurn();
 }
 async function aiTurn() {
   const c = S.call; if (!c || !c.live) return;
@@ -739,12 +741,25 @@ function listenTurn(lang) {
   const c = S.call; if (!c || !c.live) return;
   if (rec) { try { rec.abort(); } catch {} rec = null; }
   callStatus('listening'); let got = false;
+  const pend = () => c.pending ? c.pending + ' ' : '';
+  const lv = $('#callLive'); if (lv) lv.textContent = c.pending ? '🗣 ' + c.pending + ' …' : '';
   rec = startRecognition({
-    lang, idleMs: c.mode === 'tutor' ? 4000 : 3000, startMs: 20000,
-    onInterim: t => { const e = $('#callLive'); if (e) e.textContent = '🗣 ' + t; },
-    onFinal: t => { got = true; const e = $('#callLive'); if (e) e.textContent = ''; if (c.live) userSaid(t); },
+    lang, idleMs: c.mode === 'tutor' ? 4000 : 3000, startMs: c.pending ? 3500 : 20000,
+    onInterim: t => { const e = $('#callLive'); if (e) e.textContent = '🗣 ' + pend() + t; },
+    onFinal: t => {
+      got = true; if (!c.live) return;
+      if (c.hold) { c.hold = false; c.pending = (pend() + t).trim(); listenTurn('ko-KR'); return; }                 // 🇰🇷 버튼: 지금까지 한 영어는 보관하고 한국어를 이어서 듣기
+      if (lang === 'ko-KR' && !c.send) { c.pending = (pend() + t).trim(); listenTurn(); return; }                     // 한국어 조각 뒤에 영어가 더 이어질 수 있어 잠깐 더 듣기
+      c.send = false; userSaid(t);
+    },
     onError: m => { got = true; callErr(m); callStatus('idle'); },
-    onEnd: () => { rec = null; setTimeout(() => { if (!c.live || got) return; if (++c.idle < 3) listenTurn(lang); else callStatus('idle'); }, 0); }
+    onEnd: () => { rec = null; setTimeout(() => {
+      if (!c.live || got) return;
+      if (c.hold) { c.hold = false; listenTurn('ko-KR'); return; }
+      if (c.send) { c.send = false; if (c.pending) userSaid(''); else callStatus('idle'); return; }
+      if (c.pending) { userSaid(''); return; }                                                                      // 더 말이 없으면 모아 둔 문장을 보냄
+      if (++c.idle < 3) listenTurn(lang); else callStatus('idle');
+    }, 0); }
   });
   if (!rec) callStatus('idle');
 }
