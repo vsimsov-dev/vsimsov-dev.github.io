@@ -158,3 +158,4 @@ body.gated{overflow:hidden}
 .sumtxt{margin:10px 0;font-size:15px}
 .fix{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
 .callcard input[type=text]{min-width:0}
+.bub .note{margin-top:6px;padding-top:6px;border-top:1px dashed #b8c7f0;font-size:13px;color:#334155;white-space:pre-wrap}
