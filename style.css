@@ -152,7 +152,7 @@ body.gated{overflow:hidden}
 .callstat{font-size:16px;font-weight:600;margin:8px 0;color:var(--accent)}
 .calllog{max-height:46vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:6px 2px;margin-bottom:8px}
 .calllog.full{max-height:none}
-.bub{max-width:85%;padding:9px 13px;border-radius:16px;font-size:15px;line-height:1.45;word-break:break-word}
+.bub{flex:none;max-width:85%;padding:9px 13px;border-radius:16px;font-size:15px;line-height:1.45;word-break:break-word}
 .bub.ai{align-self:flex-start;background:#eef3ff;border-bottom-left-radius:4px}
 .bub.me{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
 .sumtxt{margin:10px 0;font-size:15px}
