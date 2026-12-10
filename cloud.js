@@ -55,6 +55,10 @@ const Cloud = {
     return (m.avatar_url || m.picture || '').replace(/^http:\/\//, 'https://');
   },
 
+  functionUrl(name) { return cfg.SUPABASE_URL + '/functions/v1/' + name; },
+  get publicKey() { return cfg.SUPABASE_KEY; },
+  async accessToken() { if (!sb) return ''; try { const { data: { session } } = await sb.auth.getSession(); return (session && session.access_token) || ''; } catch { return ''; } },
+
   async init() {
     if (!this.enabled) return { status: 'local' };
     sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_KEY, { auth: { flowType: 'pkce', detectSessionInUrl: true, persistSession: true, autoRefreshToken: true } });

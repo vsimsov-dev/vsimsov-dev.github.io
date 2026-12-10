@@ -186,21 +186,23 @@ function diffHtml(target, said) {
 }
 
 /* ---------- Claude API (선택 기능) ---------- */
-async function claude(prompt, max = 2000) {
-  const key = store.get('apiKey', '');
-  if (!key) throw new Error('설정 탭에서 Anthropic API 키를 먼저 입력해 주세요.');
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json', 'x-api-key': key,
-      'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'
-    },
-    body: JSON.stringify({ model: store.get('model', 'claude-haiku-5-5'), max_tokens: max, messages: [{ role: 'user', content: prompt }] })
-  });
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error?.message || ('HTTP ' + r.status));
-  return j.content.map(c => c.text || '').join('');
+// 내 API 키를 직접 입력했으면 그 키로 Anthropic 에 직접, 아니면 로그인한 사용자 전용 서버 함수(claude-proxy)로 요청
+async function aiRequest({ system, messages, max }) {
+  const model = store.get('model', 'claude-haiku-5-5'), own = store.get('apiKey', '');
+  const body = { model, max_tokens: max, messages }; if (system) body.system = system;
+  let r;
+  if (own) {
+    r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': own, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify(body) });
+  } else {
+    const tok = Cloud.enabled ? await Cloud.accessToken() : '';
+    if (!tok) throw new Error('로그인이 필요해요. (또는 설정 탭에 API 키를 입력해 주세요)');
+    r = await fetch(Cloud.functionUrl('claude-proxy'), { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok, apikey: Cloud.publicKey }, body: JSON.stringify(body) });
+  }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message || j.message || ('HTTP ' + r.status));
+  return (j.content || []).map(c => c.text || '').join('');
 }
+async function claude(prompt, max = 2000) { return aiRequest({ messages: [{ role: 'user', content: prompt }], max }); }
 
 /* ---------- 공통 UI 헬퍼 ---------- */
 const view = () => $('#view');
@@ -409,7 +411,7 @@ function viewGen() {
   view().innerHTML = `
   <div class="card">
     <h2>✨ 내 상황에 맞는 연습 문장 만들기</h2>
-    <div class="msg">원하는 상황을 적으면 Claude가 새 시나리오를 만들어 앱에 추가해 줘요. (설정 탭에 API 키 필요)</div>
+    <div class="msg">원하는 상황을 적으면 Claude가 새 시나리오를 만들어 앱에 추가해 줘요.</div>
     <label class="f">상황 / 주제</label>
     <input type="text" id="topic" style="width:100%" placeholder="예: 해외 고객사에 PP 필름 불량(겔) 클레임을 설명하는 상황">
     <div class="grid2">
@@ -470,8 +472,8 @@ function viewSettings() {
     <div class="row"><button id="test">▶ 미리 듣기</button></div>
     <label class="f">기본 재생 속도</label>${rateSelect('rate')}
   </div>
-  <div class="card"><h2>🔑 Claude API (AI 생성·첨삭용, 선택)</h2>
-    <div class="msg">키는 이 브라우저(localStorage)에만 저장되고, 요청은 브라우저에서 Anthropic으로 직접 전송돼요. 개인 PC에서만 사용하세요.</div>
+  <div class="card"><h2>🔑 Claude API (선택)</h2>
+    <div class="msg">기본적으로 로그인만 하면 서버에서 제공하는 AI(AI 통화·생성·첨삭)를 키 없이 쓸 수 있어요. 아래에 내 키를 넣으면 그 키로 직접 요청해요. 비워 두는 걸 권장해요.</div>
     <label class="f">API 키</label><input type="password" id="key" style="width:100%" value="${esc(store.get('apiKey', ''))}" placeholder="sk-ant-...">
     <label class="f">모델</label><input type="text" id="model" style="width:100%" value="${esc(store.get('model', 'claude-haiku-5-5'))}">
     <div class="row"><button id="save" class="primary">저장</button><span id="saved" class="msg"></span></div>
@@ -606,18 +608,7 @@ Reply with ONLY a JSON object, no markdown: {"say":"...","note":"..."}. Inside t
 - "note" = Korean feedback shown on screen only (never spoken), max 3 short lines (keep it brief): first a verdict emoji and phrase (👍 자연스러워요! / 🙂 거의 맞아요 / ✏️ 이렇게 바꿔 보세요 / 🇰🇷→🇬🇧 영어로는), then the corrected English sentence in quotes, then ONE short Korean reason or tip. If their sentence was already perfect, just praise in one line. For your very first greeting turn, note = "".
 If they say goodbye, say a brief goodbye in "say".`;
 
-async function claudeChat(system, messages, max = 300) {
-  const key = store.get('apiKey', '');
-  if (!key) throw new Error('설정 탭에서 Anthropic API 키를 먼저 입력해 주세요.');
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-    body: JSON.stringify({ model: store.get('model', 'claude-haiku-5-5'), max_tokens: max, system, messages })
-  });
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error?.message || ('HTTP ' + r.status));
-  return j.content.map(c => c.text || '').join('');
-}
+async function claudeChat(system, messages, max = 300) { return aiRequest({ system, messages, max }); }
 const callApiMsgs = (msgs, mode) => {
   const out = [{ role: 'user', content: '[The phone call just connected. Greet me and open the conversation.]' }];
   for (const m of msgs) { const role = m.r === 'ai' ? 'assistant' : 'user'; const txt = (mode === 'tutor' && m.r === 'ai') ? JSON.stringify({ say: m.t, note: m.n || '' }) : m.t; if (out[out.length - 1].role === role) out[out.length - 1].content += ' ' + txt; else out.push({ role, content: txt }); }
@@ -639,7 +630,7 @@ function viewCall() {
   view().innerHTML = `
   <div class="card">
     <h2>📞 AI 통화</h2>
-    <div class="msg">AI와 영어로 말해 보세요. 영어 과외 방식에서는 영어가 막히면 🇰🇷 버튼으로 한국어로 말해도 돼요. AI가 말하면 듣고, 내가 말하고 잠깐 쉬면 AI가 바로 대답해요. 끝내면 대화 기록과 핵심 표현 정리가 저장돼요. (설정 탭에 API 키 필요 · Chrome 권장)</div>
+    <div class="msg">AI와 영어로 말해 보세요. 영어 과외 방식에서는 영어가 막히면 🇰🇷 버튼으로 한국어로 말해도 돼요. AI가 말하면 듣고, 내가 말하고 잠깐 쉬면 AI가 바로 대답해요. 끝내면 대화 기록과 핵심 표현 정리가 저장돼요. (Chrome 권장)</div>
     <label class="f">방식</label>
     <select id="callMode" style="width:100%"><option value="tutor">🧑‍🏫 영어 과외 — 리액션 + 잘했는지 확인 + 교정 (한국어로 말해도 영어로 알려줘요)</option><option value="phone">📞 자연스러운 대화 — 전화처럼 대화만, 어색한 표현은 슬쩍 고쳐서</option></select>
     <label class="f">상황</label>
@@ -654,7 +645,6 @@ function viewCall() {
   const sel = $('#callTopic'), cu = $('#callCustom');
   sel.onchange = () => { cu.hidden = sel.value !== 'custom'; };
   $('#dial').onclick = () => {
-    if (!store.get('apiKey', '')) { alert('설정 탭에서 Anthropic API 키를 먼저 입력해 주세요.'); return; }
     let topic = CALL_TOPICS.find(t => t.id === sel.value);
     if (sel.value === 'custom') { const v = cu.value.trim(); if (!v) { cu.focus(); return; } topic = { id: 'custom', icon: '✏️', title: v.slice(0, 40), role: v }; }
     startCall(topic, $('#callMode').value);
