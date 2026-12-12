@@ -271,7 +271,7 @@ function viewShadow() {
     if (rec) { rec.stop(); return; }
     stopAll();
     btn.classList.add('on'); btn.textContent = '⏹ 말하는 중… (끝나면 클릭)';
-    const pause = +store.get('srPause', 6);   // 따라말하기: 말이 멈춘 뒤 기다려 주는 시간(초), 0 이면 바로 끊기
+    const pause = +store.get('srPause', 3);   // 따라말하기: 말이 멈춘 뒤 기다려 주는 시간(초), 0 이면 바로 끊기
     rec = startRecognition({
       resume: pause > 0, idleMs: pause * 1000 || undefined, startMs: pause > 0 ? Math.max(pause * 1000, 10000) : undefined,
       onInterim: t => out.innerHTML = `<div class="result"><div class="heard">듣는 중: ${esc(t)}</div></div>`,
@@ -480,7 +480,7 @@ function viewSettings() {
   </div>
   <div class="card"><h2>🎤 음성 인식</h2>
     <label class="f">따라말하기: 말이 멈춘 뒤 기다려 주는 시간</label>
-    <select id="srPause" style="width:100%">${[[0, '바로 끊기 (브라우저 기본, 약 1초)'], [3, '3초'], [6, '6초 (기본)'], [10, '10초']].map(([v, l]) => `<option value="${v}" ${+store.get('srPause', 6) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select id="srPause" style="width:100%">${[[0, '바로 끊기 (브라우저 기본, 약 1초)'], [3, '3초 (기본)'], [6, '6초'], [10, '10초']].map(([v, l]) => `<option value="${v}" ${+store.get('srPause', 3) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
     <label class="f">AI 통화</label>
     <label class="chk"><input type="checkbox" id="srResume" ${store.get('srResume', false) === true ? 'checked' : ''}> 말하다 잠깐 쉬어도 끊지 않고 이어서 듣기</label>
     <div class="msg">끄면(기본) 말이 잠깐 멈추는 순간 바로 끊고 채점·답변해요. 켜면 천천히 말해도 되지만, 마지막 말 뒤 약 4~6초 기다려요. 폰에서는 켜면 단어가 겹치거나 끊기는 경우가 있어요.</div>
