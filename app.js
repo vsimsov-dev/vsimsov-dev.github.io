@@ -466,11 +466,17 @@ function viewGen() {
       <div><label class="f">난이도</label><select id="lvl" style="width:100%"><option value="쉬운 (짧고 단순한)">쉬움</option><option value="중간 수준의" selected>보통</option><option value="전문적인 (업무 토론 수준의)">어려움</option></select></div>
     </div>
     <div class="row"><button id="go" class="primary">시나리오 생성</button></div>
-    <div id="genOut"></div>
+    <div id="genOut">${S.genMsg || ''}</div>
   </div>
   <div class="card"><h2>내가 만든 시나리오</h2>
-    ${custom.length ? custom.map(c => `<div class="pb"><div class="t"><b>${esc(c.icon || '💬')} ${esc(c.title)}</b> <span class="msg">${c.sentences.length}문장</span></div><button class="small" data-del="${esc(c.id)}">삭제</button></div>`).join('') : '<div class="msg">아직 없어요.</div>'}
+    ${custom.length ? custom.slice().reverse().map(c => `<details class="scdet" ${S.genOpen === c.id ? 'open' : ''}><summary><b>${esc(c.icon || '💬')} ${esc(c.title)}</b> <span class="msg">${c.sentences.length}문장 · 눌러서 문장 보기</span></summary>
+      <div class="row" style="margin:8px 0"><button class="small primary" data-prac="${esc(c.id)}">🎤 이 시나리오로 연습</button><button class="small" data-del="${esc(c.id)}">삭제</button></div>
+      ${c.sentences.map((x, i) => `<div class="pb"><div class="t"><div class="ex"><b>${esc(x.en)}</b></div><div class="msg">${esc(x.ko)}</div></div><button class="small" data-gsay="${esc(c.id)}:${i}">▶</button></div>`).join('')}
+    </details>`).join('') : '<div class="msg">아직 없어요.</div>'}
   </div>`;
+  S.genMsg = ''; S.genOpen = null;
+  document.querySelectorAll('[data-gsay]').forEach(b => b.onclick = () => { const [id, i] = b.dataset.gsay.split(':'); const c = store.get('custom', []).find(x => x.id === id); if (c) { stopAll(); speak(c.sentences[+i].en, rate()); } });
+  document.querySelectorAll('[data-prac]').forEach(b => b.onclick = () => { store.set('sid', b.dataset.prac); fillScenarioSel(); S.si = resumeIdx(); S.ls = null; S.ws = null; go('shadow'); });
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     if (!confirm('이 시나리오를 삭제할까요?')) return;
     store.set('customDeleted', [...store.get('customDeleted', []), b.dataset.del]);
@@ -493,8 +499,8 @@ Return ONLY valid JSON, no markdown, in this exact shape:
       const sc = { id: 'c' + Date.now(), icon: j.icon || '💬', title: j.title || topic.slice(0, 20), sentences };
       store.set('custom', [...store.get('custom', []), sc]);
       store.set('sid', sc.id); fillScenarioSel();
-      out.innerHTML = `<div class="result"><b>✅ “${esc(sc.title)}” ${sentences.length}문장 추가 완료!</b> 상단 상황 선택에서 바로 연습할 수 있어요.</div>`;
-      setTimeout(viewGen, 1500);
+      S.genOpen = sc.id; S.genMsg = `<div class="result"><b>✅ “${esc(sc.title)}” ${sentences.length}문장 추가 완료!</b> 아래 목록에서 문장을 확인하고 바로 연습할 수 있어요.</div>`;
+      viewGen(); window.scrollTo(0, document.body.scrollHeight);
     } catch (e) { out.innerHTML = `<div class="result err">${esc(e.message)}</div>`; }
     btn.disabled = false;
   };

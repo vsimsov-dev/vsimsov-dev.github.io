@@ -203,3 +203,8 @@ body.gated{overflow:hidden}
 .introbar i{display:block;height:100%;width:0;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.8)}
 @media(max-width:520px){.introtitle{font-size:26px}.introly .cur{font-size:25px}.introly .cur.kc,.introly .cur.ko{font-size:28px}}
 @media(prefers-reduced-motion:reduce){.introbg,.inote,.intrologo,.introtitle,.introly .cur,.introtap{animation:none!important}.inote{display:none}}
+
+.scdet{border-top:1px solid var(--line);padding:10px 0}
+.scdet:first-of-type{border-top:0}
+.scdet summary{cursor:pointer}
+.scdet .pb{margin-top:6px}
