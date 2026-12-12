@@ -206,5 +206,9 @@ body.gated{overflow:hidden}
 
 .scdet{border-top:1px solid var(--line);padding:10px 0}
 .scdet:first-of-type{border-top:0}
-.scdet summary{cursor:pointer}
+.scdet summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 0;-webkit-tap-highlight-color:rgba(37,99,235,.12)}
+.scdet summary::-webkit-details-marker{display:none}
+.scdet summary::before{content:"▸";flex:none;color:var(--accent);font-size:16px;transition:transform .2s}
+.scdet[open] summary::before{transform:rotate(90deg)}
+.scdet summary .msg{margin-left:auto;text-align:right}
 .scdet .pb{margin-top:6px}
