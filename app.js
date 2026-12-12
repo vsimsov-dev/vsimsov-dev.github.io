@@ -568,9 +568,17 @@ function viewHome() {
     cells.push(`<button class="day ${who.length ? 'done' : ''} ${avs ? 'hasav' : ''} ${k === today() ? 'today' : ''} ${k === S.calSel ? 'sel' : ''} ${k > today() ? 'future' : ''}" data-d="${k}">${avs}<span class="dn">${d}</span>${dayTotal(st[k]) ? '<span class="chk">✓</span>' : ''}</button>`);
   }
   const rowOf = p => { const t = p.stats[S.calSel] || {}; return dayTotal(t) ? `따라말하기 ${t.shadow || 0}회 · 리스닝 ${t.listen || 0}회 · 영작 ${t.write || 0}회${t.call ? ` · AI 통화 ${t.call}회` : ''}` : '<span class="msg">기록 없음</span>'; };
+  // 최근 7일 공부량 막대 (이름과 숫자 사이). 화면에 처음 들어왔을 때만 자라나는 애니메이션
+  const anim = Date.now() < (S.sparkUntil || 0);
+  const sparkOf = p => {
+    const w = [];
+    for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const k = today(d); w.push({ k, n: dayTotal(p.stats[k]), wd: '일월화수목금토'[d.getDay()], t: i === 0 }); }
+    const mx = Math.max(5, ...w.map(x => x.n));
+    return `<div class="spark ${anim ? 'anim' : ''}" role="img" aria-label="최근 7일 공부량">${w.map((x, j) => `<span class="sb ${x.t ? 't' : ''} ${x.n ? 'on' : ''}" title="${x.k.slice(5)} · ${x.n}회"><i style="height:${x.n ? Math.max(14, Math.round(x.n / mx * 100)) : 0}%;--i:${j}"></i><em>${x.wd}</em></span>`).join('')}</div>`;
+  };
   const board = people.length > 1
     ? `<div class="board">${people.map((p, i) => `<div class="pcard ${p.me ? 'mine' : ''}"><span class="pav">${avImg(p)}</span>
-        <div class="pname">${esc(p.name)}${p.me ? ' (나)' : ''}${sums[i].todayDone ? ' <span class="tdone">오늘 ✓</span>' : ''}</div>
+        <div class="pmid"><div class="pname">${esc(p.name)}${p.me ? ' (나)' : ''}${sums[i].todayDone ? ' <span class="tdone">오늘 ✓</span>' : ''}</div>${sparkOf(p)}</div>
         <div class="pnums"><div><b>${sums[i].streak}</b><span>연속</span></div><div><b>${sums[i].month}</b><span>이번 달</span></div><div><b>${sums[i].all}</b><span>전체</span></div></div></div>`).join('')}</div>`
     : `<div class="homesum">
         <div><b>${mine.streak}</b><span>연속 일수</span></div>
@@ -834,6 +842,7 @@ function renderCallDetail(id, fresh) {
 
 const VIEWS = { home: viewHome, shadow: viewShadow, listen: () => viewListen(true), write: viewWrite, phrase: viewPhrase, gen: viewGen, settings: viewSettings, call: viewCall };
 function go(tab) {
+  if (tab === 'home') S.sparkUntil = Date.now() + 1500;   // 홈에 들어왔을 때만 막대 애니메이션
   if (tab === 'call' && S.call && S.call.live) return;   // 통화 중 탭을 다시 눌러도 끊기지 않게
   stopAll();
   if (tab === 'shadow' && (S.si == null || store.get('tab', 'shadow') !== 'shadow')) S.si = resumeIdx();
