@@ -107,6 +107,7 @@ function stopAll() {
 }
 
 /* ---------- 음성 인식 (말하기) ---------- */
+const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs, lang }) {
   stopIntro();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -114,15 +115,23 @@ function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs,
   // 천천히 말하다 잠깐 쉬어도 끊기지 않도록: 브라우저가 침묵으로 인식을 끝내면 자동으로 이어서 듣고,
   // 사용자가 직접 멈추거나(⏹) 오래 침묵(약 6초)하거나 최대 90초가 되면 종료한다.
   const MAX_MS = 90000, IDLE_MS = idleMs || 6000, START_MS = startMs || IDLE_MS;   // 말한 뒤 침묵 한도 / 첫 마디 전 대기 한도
-  let heard = false, acc = '', cur = '', stopped = false, fatal = false, cr = null, lastVoice = Date.now(); const t0 = Date.now();
+  let running = false, heard = false, acc = '', cur = '', stopped = false, fatal = false, cr = null, lastVoice = Date.now(); const t0 = Date.now();
   const full = () => (acc + ' ' + cur).trim();
   let idleTimer = null;
   const finish = () => { if (stopped === 'done') return; stopped = 'done'; clearInterval(idleTimer); onEnd && onEnd(); const t = full(); if (t) onFinal(t); };
   const begin = () => {
-    const r = new SR(); cr = r;
-    r.lang = lang || 'en-US'; r.interimResults = true; r.maxAlternatives = 1; r.continuous = true;
+    const r = new SR(); cr = r; running = true;
+    r.lang = lang || 'en-US'; r.interimResults = true; r.maxAlternatives = 1;
+    r.continuous = !MOBILE;   // 안드로이드 Chrome 은 continuous 에서 같은 단어가 반복 누적되는 문제가 있어 끄고, 끊기면 아래에서 이어서 다시 듣는다
     r.onresult = e => {
-      cur = Array.from(e.results).map(x => x[0].transcript).join(' ').trim();
+      // 누적 반복 제거: 뒤 결과가 앞 결과를 그대로 포함해 다시 나오면(모바일) 가장 긴 것 하나만 남김
+      const parts = [];
+      for (const x of Array.from(e.results)) {
+        const t = x[0].transcript.trim(); if (!t) continue;
+        const p = parts[parts.length - 1], tl = t.toLowerCase(), pl = p ? p.toLowerCase() : '';
+        if (p && tl.startsWith(pl)) parts[parts.length - 1] = t; else if (p && pl.startsWith(tl)) { /* 더 짧은 중복 */ } else parts.push(t);
+      }
+      cur = parts.join(' ').trim();
       if (cur) heard = true;
       lastVoice = Date.now(); onInterim && onInterim(full());
     };
@@ -133,18 +142,18 @@ function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs,
       fatal = true; onError(m[e.error] || '음성 인식 오류: ' + e.error);
     };
     r.onend = () => {
-      acc = full(); cur = '';
+      running = false; acc = full(); cur = '';
       const now = Date.now();
       if (stopped || fatal || now - t0 > MAX_MS || now - lastVoice > (heard ? IDLE_MS : START_MS)) { finish(); return; }
-      try { begin(); } catch { finish(); }
+      setTimeout(() => { if (stopped) { finish(); return; } try { begin(); } catch { finish(); } }, MOBILE ? 250 : 0);   // 모바일은 바로 재시작하면 실패하는 경우가 있어 잠깐 쉼
     };
     r.start();
   };
   try { begin(); } catch (err) { onError('음성 인식을 시작하지 못했어요: ' + err.message); return null; }
   // 브라우저가 끝내기를 기다리지 않고, 마지막 목소리 이후 IDLE_MS 가 지나면 정확히 그 시점에 종료
-  idleTimer = setInterval(() => { if (!stopped && Date.now() - lastVoice > (heard ? IDLE_MS : START_MS)) { stopped = true; try { cr.stop(); } catch { finish(); } } }, 500);
+  idleTimer = setInterval(() => { if (!stopped && Date.now() - lastVoice > (heard ? IDLE_MS : START_MS)) { stopped = true; if (!running) finish(); else try { cr.stop(); } catch { finish(); } } }, 500);
   return {
-    stop() { stopped = true; try { cr.stop(); } catch { finish(); } },
+    stop() { stopped = true; if (!running) finish(); else try { cr.stop(); } catch { finish(); } },
     abort() { stopped = 'done'; clearInterval(idleTimer); try { cr.abort(); } catch {} }
   };
 }
