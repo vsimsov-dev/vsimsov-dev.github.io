@@ -79,7 +79,27 @@ window.BUILTIN_SCENARIOS = [
       { en: "We need to reduce the cost without losing the mechanical properties.", ko: "기계적 물성은 유지하면서 비용을 줄여야 합니다.", key: "without losing" },
       { en: "I'll get back to you with the results by the end of this month.", ko: "이번 달 말까지 결과를 가지고 다시 연락드리겠습니다.", key: "I'll get back to you with" },
       { en: "Let me summarize what we agreed on today.", ko: "오늘 합의한 내용을 정리해 보겠습니다.", key: "Let me summarize" },
-      { en: "I'm afraid that's beyond what we can offer at this stage.", ko: "죄송하지만 현 단계에서는 저희가 제공할 수 있는 범위를 넘어섭니다.", key: "I'm afraid that's" }
+      { en: "I'm afraid that's beyond what we can offer at this stage.", ko: "죄송하지만 현 단계에서는 저희가 제공할 수 있는 범위를 넘어섭니다.", key: "I'm afraid that's" },
+      { en: "Could you give us a rough idea of the annual volume you're considering?", ko: "검토 중이신 연간 물량이 대략 어느 정도인지 알려 주시겠어요?", key: "a rough idea of" },
+      { en: "What's your minimum order quantity for this grade?", ko: "이 등급의 최소 주문 수량은 얼마인가요?", key: "minimum order quantity" },
+      { en: "We'd like to start with a trial order and scale up if the results are good.", ko: "시험 주문으로 시작해서 결과가 좋으면 늘리고 싶습니다.", key: "start with a trial order" },
+      { en: "Is there any room to negotiate on the price?", ko: "가격 협상의 여지가 조금이라도 있을까요?", key: "room to negotiate" },
+      { en: "If you can commit to a larger volume, we could offer a better price.", ko: "더 큰 물량을 약속해 주신다면 더 나은 가격을 제시할 수 있습니다.", key: "If you can commit to" },
+      { en: "Let me check with my team and get back to you.", ko: "팀과 확인해 보고 다시 연락드리겠습니다.", key: "check with my team" },
+      { en: "Could you clarify what you mean by stable quality?", ko: "'안정적인 품질'이 구체적으로 무슨 뜻인지 설명해 주시겠어요?", key: "Could you clarify what you mean by" },
+      { en: "Our specification requires a melt flow rate between three and four.", ko: "저희 규격은 용융지수 3에서 4 사이를 요구합니다.", key: "Our specification requires" },
+      { en: "Can you guarantee consistent quality from batch to batch?", ko: "배치 간 품질의 일관성을 보증해 주실 수 있나요?", key: "from batch to batch" },
+      { en: "We're open to adjusting the delivery schedule if that helps you.", ko: "그것이 도움이 된다면 납품 일정을 조정할 의향이 있습니다.", key: "We're open to" },
+      { en: "That's a fair point. Let's find a middle ground.", ko: "맞는 말씀입니다. 절충안을 찾아봅시다.", key: "find a middle ground" },
+      { en: "I'd like to propose a joint development project.", ko: "공동 개발 프로젝트를 제안드리고 싶습니다.", key: "I'd like to propose" },
+      { en: "We can't accept those terms as they are, but we're willing to discuss.", ko: "그 조건은 그대로 받아들일 수 없지만, 논의할 의향은 있습니다.", key: "We can't accept" },
+      { en: "Who will be responsible for the quality testing?", ko: "품질 시험은 누가 책임지나요?", key: "Who will be responsible for" },
+      { en: "Let's put that in writing so that we're on the same page.", ko: "서로 같은 이해를 하도록 그 내용을 문서로 남깁시다.", key: "on the same page" },
+      { en: "What are the payment terms you usually offer?", ko: "보통 어떤 결제 조건을 제시하시나요?", key: "payment terms" },
+      { en: "Could you send us the technical data sheet and a certificate of analysis?", ko: "기술 자료와 분석 성적서를 보내 주시겠어요?", key: "technical data sheet" },
+      { en: "We'd appreciate it if you could extend the deadline by a week.", ko: "마감을 일주일 연장해 주시면 감사하겠습니다.", key: "We'd appreciate it if you could" },
+      { en: "To be honest, the price is higher than we expected.", ko: "솔직히 가격이 저희 예상보다 높습니다.", key: "To be honest" },
+      { en: "Let's wrap up here and confirm the next steps.", ko: "여기서 마무리하고 다음 단계를 확인합시다.", key: "confirm the next steps" }
     ]
   },
   {
