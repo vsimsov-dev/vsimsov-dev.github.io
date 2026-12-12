@@ -569,7 +569,7 @@ function viewHome() {
   }
   const rowOf = p => { const t = p.stats[S.calSel] || {}; return dayTotal(t) ? `따라말하기 ${t.shadow || 0}회 · 리스닝 ${t.listen || 0}회 · 영작 ${t.write || 0}회${t.call ? ` · AI 통화 ${t.call}회` : ''}` : '<span class="msg">기록 없음</span>'; };
   const board = people.length > 1
-    ? `<div class="board">${people.map((p, i) => `<div class="pcard ${p.me ? 'me' : ''}"><span class="pav">${avImg(p)}</span>
+    ? `<div class="board">${people.map((p, i) => `<div class="pcard ${p.me ? 'mine' : ''}"><span class="pav">${avImg(p)}</span>
         <div class="pname">${esc(p.name)}${p.me ? ' (나)' : ''}${sums[i].todayDone ? ' <span class="tdone">오늘 ✓</span>' : ''}</div>
         <div class="pnums"><div><b>${sums[i].streak}</b><span>연속</span></div><div><b>${sums[i].month}</b><span>이번 달</span></div><div><b>${sums[i].all}</b><span>전체</span></div></div></div>`).join('')}</div>`
     : `<div class="homesum">
