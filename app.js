@@ -143,13 +143,13 @@ function stopAll() {
 
 /* ---------- 음성 인식 (말하기) ---------- */
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs, lang, resume }) {
+function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs, lang, resume, maxMs }) {
   stopIntro();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { onError('이 브라우저는 음성 인식을 지원하지 않아요. Chrome 또는 Edge를 사용해 주세요.'); return null; }
   // 천천히 말하다 잠깐 쉬어도 끊기지 않도록: 브라우저가 침묵으로 인식을 끝내면 자동으로 이어서 듣고,
   // 사용자가 직접 멈추거나(⏹) 오래 침묵(약 6초)하거나 최대 90초가 되면 종료한다.
-  const MAX_MS = 90000, IDLE_MS = idleMs || 6000, START_MS = startMs || IDLE_MS;   // 말한 뒤 침묵 한도 / 첫 마디 전 대기 한도
+  const MAX_MS = maxMs || 90000, IDLE_MS = idleMs || 6000, START_MS = startMs || IDLE_MS;   // 말한 뒤 침묵 한도 / 첫 마디 전 대기 한도
   const RESUME = resume !== undefined ? resume : store.get('srResume', false) === true;   // 기본: 말이 잠깐 멈추면 바로 끊고 채점 / 켜면: 쉬어도 이어서 듣기
   let running = false, heard = false, acc = '', cur = '', stopped = false, fatal = false, cr = null, lastVoice = Date.now(); const t0 = Date.now();
   const full = () => (acc + ' ' + cur).trim();
@@ -517,9 +517,7 @@ function viewSettings() {
   <div class="card"><h2>🎤 음성 인식</h2>
     <label class="f">따라말하기: 말이 멈춘 뒤 기다려 주는 시간</label>
     <select id="srPause" style="width:100%">${[[0, '바로 끊기 (브라우저 기본, 약 1초)'], [3, '3초 (기본)'], [6, '6초'], [10, '10초']].map(([v, l]) => `<option value="${v}" ${+store.get('srPause', 3) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <label class="f">AI 통화</label>
-    <label class="chk"><input type="checkbox" id="srResume" ${store.get('srResume', false) === true ? 'checked' : ''}> 말하다 잠깐 쉬어도 끊지 않고 이어서 듣기</label>
-    <div class="msg">끄면(기본) 말이 잠깐 멈추는 순간 바로 끊고 채점·답변해요. 켜면 천천히 말해도 되지만, 마지막 말 뒤 약 4~6초 기다려요. 폰에서는 켜면 단어가 겹치거나 끊기는 경우가 있어요.</div>
+    <div class="msg">AI 통화는 침묵해도 끊기지 않아요. 다 말하고 나서 <b>⏹ 말 끝(보내기)</b> 버튼을 누르면 AI가 대답해요. 따라말하기만 위 시간으로 자동 끊겨요.</div>
   </div>
   <div class="card"><h2>🔊 음성</h2>
     <label class="f">영어 목소리 (미국·영국·호주 등 다양하게 들어 보세요)</label>
@@ -539,7 +537,6 @@ function viewSettings() {
   bindRate('rate');
   $('#introOn').onchange = e => store.set('intro', e.target.checked);
   $('#introDaily').onchange = e => store.set('introDaily', e.target.checked);
-  $('#srResume').onchange = e => store.set('srResume', e.target.checked);
   $('#srPause').onchange = e => store.set('srPause', +e.target.value);
   $('#introTest').onclick = () => showIntroSplash(true);
   $('#introStop').onclick = stopIntro;
@@ -726,7 +723,7 @@ function startCall(topic, mode) {
 function callStatus(st) {
   const c = S.call; if (!c) return; c.status = st;
   const el = $('#callStat'); if (!el) return;
-  const map = { thinking: '🤔 상대가 생각 중…', speaking: '🔊 상대가 말하는 중', listening: '🎤 듣고 있어요 — 말씀하세요', idle: '⏸ 대기 중 — 🎤 버튼을 눌러 말하세요', error: '⚠️ 오류' };
+  const map = { thinking: '🤔 상대가 생각 중…', speaking: '🔊 상대가 말하는 중', listening: '🎤 듣고 있어요 — 다 말하면 ⏹ 말 끝(보내기)를 눌러 주세요', idle: '⏸ 대기 중 — 🎤 버튼을 눌러 말하세요', error: '⚠️ 오류' };
   el.textContent = map[st] || '';
   const mic = $('#callMic'); if (mic) { mic.textContent = st === 'listening' ? '⏹ 말 끝(보내기)' : '🎤 말하기'; mic.classList.toggle('on', st === 'listening'); mic.disabled = st === 'thinking' || st === 'speaking'; }
   const ko = $('#callKo'); if (ko) ko.disabled = st === 'thinking';
@@ -800,7 +797,8 @@ function listenTurn(lang) {
   const pend = () => c.pending ? c.pending + ' ' : '';
   const lv = $('#callLive'); if (lv) lv.textContent = c.pending ? '🗣 ' + c.pending + ' …' : '';
   rec = startRecognition({
-    lang, idleMs: c.mode === 'tutor' ? 4000 : 3000, startMs: c.pending ? 3500 : 20000,
+    // AI 통화: 침묵으로는 절대 끊지 않고, 내가 '말 끝(보내기)'를 누를 때만 다음으로 넘어간다 (생각할 시간 충분히). 안전장치로 5분만 상한
+    lang, resume: true, idleMs: 300000, startMs: 300000, maxMs: 300000,
     onInterim: t => { const e = $('#callLive'); if (e) e.textContent = '🗣 ' + pend() + t; },
     onFinal: t => {
       got = true; if (!c.live) return;
