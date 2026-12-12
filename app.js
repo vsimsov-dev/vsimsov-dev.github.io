@@ -489,11 +489,16 @@ function viewGen() {
     const out = $('#genOut'); const btn = $('#go'); btn.disabled = true; out.innerHTML = '<div class="msg">생성 중… (10~20초)</div>';
     try {
       const n = $('#cnt').value, lvl = $('#lvl').value;
+      let j = null, lastErr = null;
+      for (let k = 0; k < 3 && !j; k++) {   // 모델이 가끔 따옴표 때문에 깨진 JSON 을 줘서 최대 3번 다시 시도
       const t = await claude(`I am a Korean polymer (polypropylene) researcher who sometimes travels abroad for work. Create a spoken-English practice scenario about: "${topic}".
 Write ${n} ${lvl} natural spoken sentences that I would really say or hear in this situation (a mix of questions, answers and useful reactions). Each sentence should be 6-18 words.
 Return ONLY valid JSON, no markdown, in this exact shape:
-{"title":"짧은 한국어 제목","icon":"one emoji","sentences":[{"en":"English sentence","ko":"자연스러운 한국어 번역","key":"reusable chunk copied EXACTLY from the English sentence (2-6 words)"}]}`, 3000);
-      const j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+{"title":"짧은 한국어 제목","icon":"one emoji","sentences":[{"en":"English sentence","ko":"자연스러운 한국어 번역","key":"reusable chunk copied EXACTLY from the English sentence (2-6 words)"}]}
+Important: inside the JSON string values never use double quotes (use single quotes instead) and no line breaks.`, 3000);
+        try { j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch (e) { lastErr = e; }
+      }
+      if (!j) throw lastErr || new Error('형식 오류');
       const sentences = (j.sentences || []).filter(x => x.en && x.ko).map(x => ({ en: x.en.trim(), ko: x.ko.trim(), key: x.key && x.en.includes(x.key) ? x.key : x.en.split(' ').slice(0, 3).join(' ') }));
       if (!sentences.length) throw new Error('문장을 만들지 못했어요. 다시 시도해 주세요.');
       const sc = { id: 'c' + Date.now(), icon: j.icon || '💬', title: j.title || topic.slice(0, 20), sentences };
