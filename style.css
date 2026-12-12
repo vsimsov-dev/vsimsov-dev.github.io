@@ -163,7 +163,7 @@ body.gated{overflow:hidden}
 /* ---------- 홈: 최근 7일 공부량 막대 ---------- */
 .pmid{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .pmid .pname{flex:0 1 auto}
-@media(min-width:521px){.pmid{flex-direction:row;align-items:center;gap:14px}.pmid .spark{flex:1;justify-content:center}}
+@media(min-width:521px){.pmid{flex-direction:row;align-items:center;gap:14px}.pmid .pname{flex:none;width:170px}.pmid .spark{flex:1;justify-content:center}}   /* 이름 칸 폭을 고정해 사람마다 막대 위치가 같게 */
 .spark{display:flex;align-items:flex-end;gap:4px;height:40px;padding-bottom:12px;box-sizing:border-box}
 .sb{position:relative;display:flex;align-items:flex-end;width:14px;height:100%;border-bottom:2px solid #e3e8f5}
 .sb i{display:block;width:100%;border-radius:3px 3px 0 0;background:#93b4ff;transform-origin:bottom}
