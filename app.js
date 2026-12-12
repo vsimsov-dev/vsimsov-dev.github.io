@@ -74,7 +74,7 @@ function stopIntro() {
 // 앱을 열면 달력 대신 가사 화면을 먼저 보여주며 노래를 재생. 자동재생이 막히면 이 화면을 한 번 터치하는 것이 재생 허락이 됨
 function showIntroSplash(force) {
   if (introSplash) return;
-  if (!force) store.set('introDay', today());
+  const markDay = () => { if (!force) store.set('introDay', today()); };   // 실제로 재생되었거나 건너뛴 경우에만 '오늘 봤음'으로 기록
   if (!introAudio) { introAudio = new Audio(INTRO_SRC); introAudio.preload = 'auto'; introAudio.volume = 0.85; }
   const a = introAudio; a.currentTime = 0;
   const notes = Array.from({ length: 8 }, (_, k) => `<span class="inote" style="left:${8 + k * 12}%;animation-delay:${(k * 0.9) % 5}s;font-size:${18 + (k * 7) % 16}px">${k % 2 ? '♪' : '♫'}</span>`).join('');
@@ -87,10 +87,10 @@ function showIntroSplash(force) {
   const tap = el.querySelector('#introTap'), bar = el.querySelector('#introBar'), ly = el.querySelector('#introLy');
   const start = () => { const p = a.play(); if (p && p.then) p.then(() => { tap.hidden = true; }).catch(() => { tap.hidden = false; }); };
   a.onerror = () => closeIntroSplash(false);                                  // 파일이 없거나 재생할 수 없으면 바로 달력으로
-  a.onplaying = () => { tap.hidden = true; sessionStorage.setItem('ec:introDone', '1'); };
+  a.onplaying = () => { tap.hidden = true; markDay(); sessionStorage.setItem('ec:introDone', '1'); };
   a.onpause = () => { if (introSplash && !a.ended) tap.hidden = false; };
   a.onended = () => closeIntroSplash(false);
-  el.onclick = e => { if (e.target.closest('.introskip')) { closeIntroSplash(true); return; } if (a.paused) start(); };
+  el.onclick = e => { if (e.target.closest('.introskip')) { markDay(); closeIntroSplash(true); return; } if (a.paused) start(); };
   let last = -2;
   const paint = idx => {
     if (idx === last) return; last = idx;
