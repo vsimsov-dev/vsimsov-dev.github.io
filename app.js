@@ -108,14 +108,14 @@ function stopAll() {
 
 /* ---------- 음성 인식 (말하기) ---------- */
 const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs, lang }) {
+function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs, lang, resume }) {
   stopIntro();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { onError('이 브라우저는 음성 인식을 지원하지 않아요. Chrome 또는 Edge를 사용해 주세요.'); return null; }
   // 천천히 말하다 잠깐 쉬어도 끊기지 않도록: 브라우저가 침묵으로 인식을 끝내면 자동으로 이어서 듣고,
   // 사용자가 직접 멈추거나(⏹) 오래 침묵(약 6초)하거나 최대 90초가 되면 종료한다.
   const MAX_MS = 90000, IDLE_MS = idleMs || 6000, START_MS = startMs || IDLE_MS;   // 말한 뒤 침묵 한도 / 첫 마디 전 대기 한도
-  const RESUME = store.get('srResume', false) === true;   // 기본: 말이 잠깐 멈추면 바로 끊고 채점 / 켜면: 쉬어도 이어서 듣기
+  const RESUME = resume !== undefined ? resume : store.get('srResume', false) === true;   // 기본: 말이 잠깐 멈추면 바로 끊고 채점 / 켜면: 쉬어도 이어서 듣기
   let running = false, heard = false, acc = '', cur = '', stopped = false, fatal = false, cr = null, lastVoice = Date.now(); const t0 = Date.now();
   const full = () => (acc + ' ' + cur).trim();
   let idleTimer = null;
@@ -271,7 +271,9 @@ function viewShadow() {
     if (rec) { rec.stop(); return; }
     stopAll();
     btn.classList.add('on'); btn.textContent = '⏹ 말하는 중… (끝나면 클릭)';
+    const pause = +store.get('srPause', 6);   // 따라말하기: 말이 멈춘 뒤 기다려 주는 시간(초), 0 이면 바로 끊기
     rec = startRecognition({
+      resume: pause > 0, idleMs: pause * 1000 || undefined, startMs: pause > 0 ? Math.max(pause * 1000, 10000) : undefined,
       onInterim: t => out.innerHTML = `<div class="result"><div class="heard">듣는 중: ${esc(t)}</div></div>`,
       onFinal: t => {
         const d = diffHtml(s.en, t);
@@ -477,6 +479,9 @@ function viewSettings() {
     <div class="msg">모바일 브라우저는 소리 자동재생을 막는 경우가 있어요. 그땐 화면을 한 번 누르면 재생돼요. 홈 화면에 추가한 앱에서는 대부분 바로 재생돼요.</div>
   </div>
   <div class="card"><h2>🎤 음성 인식</h2>
+    <label class="f">따라말하기: 말이 멈춘 뒤 기다려 주는 시간</label>
+    <select id="srPause" style="width:100%">${[[0, '바로 끊기 (브라우저 기본, 약 1초)'], [3, '3초'], [6, '6초 (기본)'], [10, '10초']].map(([v, l]) => `<option value="${v}" ${+store.get('srPause', 6) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label class="f">AI 통화</label>
     <label class="chk"><input type="checkbox" id="srResume" ${store.get('srResume', false) === true ? 'checked' : ''}> 말하다 잠깐 쉬어도 끊지 않고 이어서 듣기</label>
     <div class="msg">끄면(기본) 말이 잠깐 멈추는 순간 바로 끊고 채점·답변해요. 켜면 천천히 말해도 되지만, 마지막 말 뒤 약 4~6초 기다려요. 폰에서는 켜면 단어가 겹치거나 끊기는 경우가 있어요.</div>
   </div>
@@ -498,6 +503,7 @@ function viewSettings() {
   bindRate('rate');
   $('#introOn').onchange = e => store.set('intro', e.target.checked);
   $('#srResume').onchange = e => store.set('srResume', e.target.checked);
+  $('#srPause').onchange = e => store.set('srPause', +e.target.value);
   $('#introTest').onclick = () => playIntro(true);
   $('#introStop').onclick = stopIntro;
   if (Cloud.enabled) {
