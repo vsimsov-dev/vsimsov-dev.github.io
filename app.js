@@ -115,6 +115,7 @@ function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs,
   // 천천히 말하다 잠깐 쉬어도 끊기지 않도록: 브라우저가 침묵으로 인식을 끝내면 자동으로 이어서 듣고,
   // 사용자가 직접 멈추거나(⏹) 오래 침묵(약 6초)하거나 최대 90초가 되면 종료한다.
   const MAX_MS = 90000, IDLE_MS = idleMs || 6000, START_MS = startMs || IDLE_MS;   // 말한 뒤 침묵 한도 / 첫 마디 전 대기 한도
+  const RESUME = store.get('srResume', false) === true;   // 기본: 말이 잠깐 멈추면 바로 끊고 채점 / 켜면: 쉬어도 이어서 듣기
   let running = false, heard = false, acc = '', cur = '', stopped = false, fatal = false, cr = null, lastVoice = Date.now(); const t0 = Date.now();
   const full = () => (acc + ' ' + cur).trim();
   let idleTimer = null;
@@ -122,7 +123,7 @@ function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs,
   const begin = () => {
     const r = new SR(); cr = r; running = true;
     r.lang = lang || 'en-US'; r.interimResults = true; r.maxAlternatives = 1;
-    r.continuous = !MOBILE;   // 안드로이드 Chrome 은 continuous 에서 같은 단어가 반복 누적되는 문제가 있어 끄고, 끊기면 아래에서 이어서 다시 듣는다
+    r.continuous = RESUME && !MOBILE;   // 안드로이드 Chrome 은 continuous 에서 같은 단어가 반복 누적되는 문제가 있어 끄고, 끊기면 아래에서 이어서 다시 듣는다
     r.onresult = e => {
       // 누적 반복 제거: 뒤 결과가 앞 결과를 그대로 포함해 다시 나오면(모바일) 가장 긴 것 하나만 남김
       const parts = [];
@@ -144,7 +145,7 @@ function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs,
     r.onend = () => {
       running = false; acc = full(); cur = '';
       const now = Date.now();
-      if (stopped || fatal || now - t0 > MAX_MS || now - lastVoice > (heard ? IDLE_MS : START_MS)) { finish(); return; }
+      if (!RESUME || stopped || fatal || now - t0 > MAX_MS || now - lastVoice > (heard ? IDLE_MS : START_MS)) { finish(); return; }
       setTimeout(() => { if (stopped) { finish(); return; } try { begin(); } catch { finish(); } }, MOBILE ? 250 : 0);   // 모바일은 바로 재시작하면 실패하는 경우가 있어 잠깐 쉼
     };
     r.start();
@@ -475,6 +476,10 @@ function viewSettings() {
     <div class="row"><button id="introTest">▶ 지금 들어보기</button><button id="introStop">■ 멈추기</button></div>
     <div class="msg">모바일 브라우저는 소리 자동재생을 막는 경우가 있어요. 그땐 화면을 한 번 누르면 재생돼요. 홈 화면에 추가한 앱에서는 대부분 바로 재생돼요.</div>
   </div>
+  <div class="card"><h2>🎤 음성 인식</h2>
+    <label class="chk"><input type="checkbox" id="srResume" ${store.get('srResume', false) === true ? 'checked' : ''}> 말하다 잠깐 쉬어도 끊지 않고 이어서 듣기</label>
+    <div class="msg">끄면(기본) 말이 잠깐 멈추는 순간 바로 끊고 채점·답변해요. 켜면 천천히 말해도 되지만, 마지막 말 뒤 약 4~6초 기다려요. 폰에서는 켜면 단어가 겹치거나 끊기는 경우가 있어요.</div>
+  </div>
   <div class="card"><h2>🔊 음성</h2>
     <label class="f">영어 목소리 (미국·영국·호주 등 다양하게 들어 보세요)</label>
     <select id="voice" style="width:100%"><option value="">자동 선택 (${esc(bestVoice()?.name || '기본')})</option>${voices.map(v => `<option value="${esc(v.name)}" ${v.name === store.get('voice', '') ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select>
@@ -492,6 +497,7 @@ function viewSettings() {
   </div>`;
   bindRate('rate');
   $('#introOn').onchange = e => store.set('intro', e.target.checked);
+  $('#srResume').onchange = e => store.set('srResume', e.target.checked);
   $('#introTest').onclick = () => playIntro(true);
   $('#introStop').onclick = stopIntro;
   if (Cloud.enabled) {
