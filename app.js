@@ -43,33 +43,68 @@ function renderStats() {
 /* ---------- 인트로 송 ---------- */
 // 파일은 audio/ 폴더에 넣고 이름만 여기에 맞추면 돼요. (파일이 없으면 조용히 건너뜀)
 const INTRO_SRC = 'audio/intro.m4a';
-let introAudio = null, introToast = null;
+// 가사 [노래 시작 후 초, 문구, 구분(v=벌스 c=후렴 o=아웃트로)] — 시간은 노래 소리 흐름을 보고 맞춘 추정값이라 어긋나면 숫자만 고치면 된다
+const INTRO_LYRICS = [
+  [0.2, '매일 조금씩 시작해 봐', 'v'],
+  [3.5, '어렵던 영어가 쉬워져', 'v'],
+  [7.3, '심소영작과 함께라면', 'v'],
+  [10.8, '내 생각대로 문장이 술술', 'v'],
+  [14.2, '심소영작으로 공부하면', 'c'],
+  [17.4, '영어 실력이 쑥쑥!', 'c'],
+  [19.6, '자신감이 쑥쑥!', 'c'],
+  [21.8, '할 수 있어, 너도 할 수 있어!', 'c'],
+  [25.0, '오늘도 화이팅!', 'c'],
+  [28.2, '심소영작, 화이팅!', 'o']
+];
+let introAudio = null, introSplash = null, introRaf = 0;
 const introOn = () => store.get('intro', true) !== false;
+const introDaily = () => store.get('introDaily', true) !== false;                              // 하루 첫 방문에만 보여주기
+const introDue = () => introOn() && (!introDaily() || store.get('introDay', '') !== today());
+
+function closeIntroSplash(stop) {
+  cancelAnimationFrame(introRaf);
+  if (stop && introAudio) { try { introAudio.pause(); } catch { /* 무시 */ } }
+  const el = introSplash; introSplash = null; if (!el) return;
+  el.classList.add('out'); setTimeout(() => el.remove(), 700);
+}
 function stopIntro() {
-  if (introAudio) { try { introAudio.pause(); } catch { /* 무시 */ } }
-  hideIntroToast();
+  if (introSplash) closeIntroSplash(true);
+  else if (introAudio) { try { introAudio.pause(); } catch { /* 무시 */ } }
 }
-function hideIntroToast() { if (introToast) { introToast.remove(); introToast = null; } }
-function playIntro(manual) {
-  if (!manual && (!introOn() || sessionStorage.getItem('ec:introDone'))) return;
+// 앱을 열면 달력 대신 가사 화면을 먼저 보여주며 노래를 재생. 자동재생이 막히면 이 화면을 한 번 터치하는 것이 재생 허락이 됨
+function showIntroSplash(force) {
+  if (introSplash) return;
+  if (!force) store.set('introDay', today());
   if (!introAudio) { introAudio = new Audio(INTRO_SRC); introAudio.preload = 'auto'; introAudio.volume = 0.85; }
-  const a = introAudio;
-  a.onerror = () => { hideIntroToast(); };   // 파일이 없거나 재생할 수 없으면 무시
-  a.currentTime = 0;
-  const p = a.play();
-  if (p && p.catch) p.catch(() => {
-    // 브라우저가 소리 자동재생을 막은 경우: 화면을 처음 누를 때 재생
-    if (manual) return;
-    showIntroToast();
-    // 터치는 손가락을 뗄 때(pointerup/touchend/click) 비로소 '사용자 조작'으로 인정되므로 그때 재생
-    const EV = ['pointerup', 'touchend', 'click', 'keydown'];
-    const go = () => { EV.forEach(t => document.removeEventListener(t, go, true)); hideIntroToast(); if (!sessionStorage.getItem('ec:introDone')) playIntro(true); };
-    EV.forEach(t => document.addEventListener(t, go, true));
-  });
-  a.onplaying = () => { sessionStorage.setItem('ec:introDone', '1'); hideIntroToast(); };
-}
-function showIntroToast() {
-  // 안내 팝업 없음: 자동재생이 막히면 조용히 대기했다가 첫 터치에 재생
+  const a = introAudio; a.currentTime = 0;
+  const notes = Array.from({ length: 8 }, (_, k) => `<span class="inote" style="left:${8 + k * 12}%;animation-delay:${(k * 0.9) % 5}s;font-size:${18 + (k * 7) % 16}px">${k % 2 ? '♪' : '♫'}</span>`).join('');
+  const el = document.createElement('div'); el.className = 'introsplash';
+  el.innerHTML = `<div class="introbg"></div>${notes}
+    <button class="introskip" aria-label="건너뛰기">건너뛰기 ✕</button>
+    <div class="introbox"><div class="intrologo">🗣️</div><div class="introtitle">심소영작</div><div class="introly" id="introLy" aria-live="polite"></div><div class="introtap" id="introTap" hidden>♪ 화면을 터치하면 시작돼요</div></div>
+    <div class="introbar"><i id="introBar"></i></div>`;
+  document.body.appendChild(el); introSplash = el;
+  const tap = el.querySelector('#introTap'), bar = el.querySelector('#introBar'), ly = el.querySelector('#introLy');
+  const start = () => { const p = a.play(); if (p && p.then) p.then(() => { tap.hidden = true; }).catch(() => { tap.hidden = false; }); };
+  a.onerror = () => closeIntroSplash(false);                                  // 파일이 없거나 재생할 수 없으면 바로 달력으로
+  a.onplaying = () => { tap.hidden = true; sessionStorage.setItem('ec:introDone', '1'); };
+  a.onpause = () => { if (introSplash && !a.ended) tap.hidden = false; };
+  a.onended = () => closeIntroSplash(false);
+  el.onclick = e => { if (e.target.closest('.introskip')) { closeIntroSplash(true); return; } if (a.paused) start(); };
+  let last = -2;
+  const paint = idx => {
+    if (idx === last) return; last = idx;
+    const row = (k, cls) => { const l = INTRO_LYRICS[k]; return l ? `<p class="${cls} k${l[2]}">${esc(l[1])}</p>` : ''; };
+    ly.innerHTML = row(idx - 1, 'prev') + (idx >= 0 ? row(idx, 'cur') : '') + row(idx + 1, 'next');
+  };
+  const tick = () => {
+    if (!introSplash) return;
+    const t = a.currentTime; let idx = -1;
+    for (let k = 0; k < INTRO_LYRICS.length; k++) if (t >= INTRO_LYRICS[k][0]) idx = k;
+    paint(idx); if (a.duration) bar.style.width = Math.min(100, t / a.duration * 100) + '%';
+    introRaf = requestAnimationFrame(tick);
+  };
+  paint(-1); tick(); start();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && introAudio) introAudio.pause(); });
 
@@ -474,9 +509,10 @@ function viewSettings() {
     <div class="row"><button id="syncNow">지금 동기화</button><button id="logout">로그아웃</button></div>
   </div>` : ''}
   <div class="card"><h2>🎵 인트로 송</h2>
-    <label class="chk"><input type="checkbox" id="introOn" ${introOn() ? 'checked' : ''}> 앱을 열 때 자동으로 재생</label>
+    <label class="chk"><input type="checkbox" id="introOn" ${introOn() ? 'checked' : ''}> 앱을 열 때 가사 화면과 함께 재생</label>
+    <label class="chk"><input type="checkbox" id="introDaily" ${introDaily() ? 'checked' : ''}> 하루 첫 방문에만 보여주기</label>
     <div class="row"><button id="introTest">▶ 지금 들어보기</button><button id="introStop">■ 멈추기</button></div>
-    <div class="msg">모바일 브라우저는 소리 자동재생을 막는 경우가 있어요. 그땐 화면을 한 번 누르면 재생돼요. 홈 화면에 추가한 앱에서는 대부분 바로 재생돼요.</div>
+    <div class="msg">모바일 브라우저는 소리 자동재생을 막는 경우가 있어요. 그땐 가사 화면을 한 번 터치하면 시작돼요. 오른쪽 위 건너뛰기로 바로 달력으로 갈 수 있어요.</div>
   </div>
   <div class="card"><h2>🎤 음성 인식</h2>
     <label class="f">따라말하기: 말이 멈춘 뒤 기다려 주는 시간</label>
@@ -502,9 +538,10 @@ function viewSettings() {
   </div>`;
   bindRate('rate');
   $('#introOn').onchange = e => store.set('intro', e.target.checked);
+  $('#introDaily').onchange = e => store.set('introDaily', e.target.checked);
   $('#srResume').onchange = e => store.set('srResume', e.target.checked);
   $('#srPause').onchange = e => store.set('srPause', +e.target.value);
-  $('#introTest').onclick = () => playIntro(true);
+  $('#introTest').onclick = () => showIntroSplash(true);
   $('#introStop').onclick = stopIntro;
   if (Cloud.enabled) {
     $('#syncNow').onclick = async () => { $('#syncMsg').textContent = '동기화 중…'; const ok = await Cloud.sync(); $('#syncMsg').innerHTML = ok ? '동기화 완료 ✓' : '<span class="err">동기화 실패: ' + esc(Cloud.lastError) + '</span>'; };
@@ -888,7 +925,7 @@ function startApp() {
   if (started) return; started = true;
   document.body.classList.remove('gated'); $('#gate').hidden = true;
   fillScenarioSel(); renderStats(); renderMe(); go('home');
-  playIntro();
+  if (introDue()) showIntroSplash();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (Cloud.enabled) {
     Cloud.onChange = () => { renderStats(); renderMe(); if (store.get('tab', 'home') === 'home') viewHome(); };

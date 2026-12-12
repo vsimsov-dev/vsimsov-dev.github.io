@@ -1,5 +1,5 @@
 // 앱 파일을 캐시해서 오프라인에서도 열리게 함 (온라인이면 항상 최신 파일 우선)
-const CACHE = 'english-coach-v43';
+const CACHE = 'english-coach-v44';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.js', 'manifest.webmanifest', 'config.js', 'cloud.js', 'vendor/supabase.js', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
