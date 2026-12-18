@@ -212,3 +212,10 @@ body.gated{overflow:hidden}
 .scdet[open] summary::before{transform:rotate(90deg)}
 .scdet summary .msg{margin-left:auto;text-align:right}
 .scdet .pb{margin-top:6px}
+
+/* ---------- 일본어 모드 ---------- */
+.langbtn{flex:none;min-height:0;padding:3px 10px;font-size:13px;border:1px solid var(--line);border-radius:999px;background:#fff;cursor:pointer;white-space:nowrap}
+.langbtn span{font-size:12px;color:var(--sub)}
+@media(max-width:640px){.langbtn{padding:3px 8px;font-size:15px}.langbtn span{display:none}}
+.rd{margin:2px 0 6px;font-size:14px;color:var(--sub);letter-spacing:.02em}
+.pb .rd{margin:0 0 2px;font-size:12px}
