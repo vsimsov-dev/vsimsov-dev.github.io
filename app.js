@@ -125,7 +125,7 @@ let voices = [];
 const NOVELTY = /whisper|bad news|good news|bells|boing|bubbles|cellos|jester|organ|superstar|trinoids|wobble|zarvox|albert|fred|junior|kathy|ralph|hysterical|deranged|princess|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley|nicky/i;
 // 자연스러운 목소리 우선순위 (앞일수록 우선)
 const PREFERRED = [/google us english/i, /premium|enhanced|natural/i, /^ava\b/i, /^samantha/i, /^allison/i, /^zoe/i, /^evan/i, /^tom\b/i, /^alex/i, /^daniel/i, /^karen/i, /^moira/i];
-const PREFERRED_JA = [/kyoko/i, /otoya/i, /google 日本語/i, /premium|enhanced|natural/i, /haruka|ayumi|sayaka|nanami|keita/i];
+const PREFERRED_JA = [/premium|enhanced|natural|neural/i, /nanami|keita/i, /google 日本語/i, /otoya|o-ren/i, /kyoko/i, /haruka|ayumi|sayaka/i];
 function loadVoices() { voices = speechSynthesis.getVoices().filter(v => !NOVELTY.test(v.name)); }
 const vlist = ja => voices.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(ja ? 'ja' : 'en'));
 function bestVoice(ja = isJa()) {
