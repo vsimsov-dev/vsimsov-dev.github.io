@@ -219,3 +219,7 @@ body.gated{overflow:hidden}
 @media(max-width:640px){.langbtn{padding:3px 8px;font-size:15px}.langbtn span{display:none}}
 .rd{margin:2px 0 6px;font-size:14px;color:var(--sub);letter-spacing:.02em}
 .pb .rd{margin:0 0 2px;font-size:12px}
+
+ruby rt{font-size:.5em;color:var(--sub);font-weight:400;letter-spacing:0}
+.en ruby,.ex ruby{ruby-position:over}
+.en:has(ruby),.ex:has(ruby){line-height:2.1}

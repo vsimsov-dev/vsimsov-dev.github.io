@@ -18,7 +18,36 @@ const speechLang = () => isJa() ? 'ja-JP' : 'en-US';
 const sidKey = () => isJa() ? 'sidJa' : 'sid';          // 언어마다 선택한 상황을 따로 기억
 const sidNow = () => store.get(sidKey(), 'all');
 // 일본어 모드: 문장의 읽는 법(히라가나)을 문장 아래에 보여줌
-const rdLine = (s, blur) => (isJa() && s.rd && store.get('showRd', true) !== false) ? `<div class="rd ${blur ? 'blur' : ''}">${esc(s.rd)}</div>` : '';
+// 일본어: 한자 위에 읽는 법(후리가나). fu(직접 지정) 또는 rd(히라가나 전체)에서 한자별 읽기를 맞춰 만든다.
+const KJ = /([\u4e00-\u9fff々〆]+)/;
+const toHira = t => t.replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+function rubyParts(en, rd) {
+  if (!rd || !KJ.test(en)) return null;
+  const r = toHira(rd).replace(/\s/g, ''), toks = en.split(KJ).filter(Boolean);
+  let pos = 0; const out = [];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (KJ.test(t)) {
+      let end;
+      if (i + 1 < toks.length) { end = r.indexOf(toHira(toks[i + 1]).replace(/\s/g, ''), pos + 1); if (end < 0) return null; } else end = r.length;
+      out.push([t, r.slice(pos, end)]); pos = end;
+    } else {
+      const h = toHira(t).replace(/\s/g, '');
+      if (!r.startsWith(h, pos)) return null;
+      out.push([t, '']); pos += h.length;
+    }
+  }
+  return pos === r.length ? out : null;
+}
+function jaHtml(s) {
+  const plain = esc(s.en);
+  if (!isJa() || store.get('showRd', true) === false) return plain;
+  let parts = null;
+  if (s.fu) { parts = []; let last = 0; s.fu.replace(/([\d\u4e00-\u9fff々〆]+)\[([^\]]+)\]/g, (m, a, b, idx) => { if (idx > last) parts.push([s.fu.slice(last, idx), '']); parts.push([a, b]); last = idx + m.length; }); if (last < s.fu.length) parts.push([s.fu.slice(last), '']); }
+  else parts = rubyParts(s.en, s.rd);
+  if (!parts) return s.rd && KJ.test(s.en) ? `${plain}<div class="rd">${esc(s.rd)}</div>` : plain;
+  return parts.map(([a, b]) => b ? `<ruby>${esc(a)}<rt>${esc(b)}</rt></ruby>` : esc(a)).join('');
+}
 
 /* ---------- 데이터 ---------- */
 const scenarios = () => isJa()
@@ -294,7 +323,7 @@ function viewShadow() {
   view().innerHTML = `
   <div class="card">
     <div class="meta">${esc(s.sc)} · ${S.si + 1}/${P.length}${best != null ? ` · 내 최고 ${best}점` : ''}</div>
-    <div class="en ${S.hideEn ? 'blur' : ''}">${esc(s.en)}</div>${rdLine(s, S.hideEn)}
+    <div class="en ${S.hideEn ? 'blur' : ''}">${jaHtml(s)}</div>
     <div class="ko ${S.hideKo ? 'blur' : ''}">${esc(s.ko)}</div>
     <div class="key">핵심 표현: <b>${esc(s.key)}</b></div>
     <div class="row">
@@ -383,7 +412,7 @@ function viewListen(autoplay) {
   $('#check').onclick = () => {
     const v = $('#ans').value.trim(); if (!v) return;
     const d = diffHtml(s.en, v, s.rd);
-    $('#result').innerHTML = `<div class="result">${d.html}${rdLine(s)}<div class="ko">${esc(s.ko)}</div><div class="key">핵심 표현: <b>${esc(s.key)}</b></div>
+    $('#result').innerHTML = `<div class="result">${d.html}${isJa() ? `<div class="ex">${jaHtml(s)}</div>` : ''}<div class="ko">${esc(s.ko)}</div><div class="key">핵심 표현: <b>${esc(s.key)}</b></div>
       <div><button id="again">▶ 다시 듣기</button></div></div>`;
     $('#again').onclick = () => speak(s.en, rate());
     bump('listen');
@@ -416,7 +445,7 @@ function viewWrite() {
     const v = $('#ans').value.trim(); if (!v) return;
     const d = diffHtml(s.en, v, s.rd);
     $('#result').innerHTML = `<div class="result"><div class="msg">모범 답안과 비교한 결과예요. 표현이 달라도 뜻이 통하면 괜찮아요 — 필요하면 ✨AI 첨삭을 써 보세요.</div>${d.html}
-      ${rdLine(s)}<div class="key">핵심 표현: <b>${esc(s.key)}</b></div><div><button id="say">▶ 모범 답안 듣기</button></div></div>`;
+      ${isJa() ? `<div class="ex">${jaHtml(s)}</div>` : ''}<div class="key">핵심 표현: <b>${esc(s.key)}</b></div><div><button id="say">▶ 모범 답안 듣기</button></div></div>`;
     $('#say').onclick = () => speak(s.en, rate());
     bump('write');
   };
@@ -447,7 +476,7 @@ function phraseList() {
   const sid = sidNow();
   const list = scenarios().filter(s => sid === 'all' || s.id === sid);
   $('#pbBody').innerHTML = list.map(sc => `<div class="card"><h2>${sc.icon || '💬'} ${esc(sc.title)}</h2>
-    ${sc.sentences.map((x, i) => `<div class="pb"><div class="t"><div><span class="k">${esc(x.key)}</span> · ${esc(x.ko)}</div><div class="ex">${esc(x.en)}</div>${rdLine(x)}</div><button class="small" data-say="${esc(sc.id)}:${i}">▶</button></div>`).join('')}</div>`).join('');
+    ${sc.sentences.map((x, i) => `<div class="pb"><div class="t"><div><span class="k">${esc(x.key)}</span> · ${esc(x.ko)}</div><div class="ex">${jaHtml(x)}</div></div><button class="small" data-say="${esc(sc.id)}:${i}">▶</button></div>`).join('')}</div>`).join('');
   document.querySelectorAll('[data-say]').forEach(b => b.onclick = () => {
     const [id, i] = b.dataset.say.split(':'); speak(list.find(s => s.id === id).sentences[+i].en, rate());
   });
@@ -464,7 +493,7 @@ function phraseReview() {
     <div class="ko big">${esc(c.ko)}</div>
     <div id="ansBox"><button id="show" class="primary">정답 보기</button></div></div>`;
   $('#show').onclick = () => {
-    $('#ansBox').innerHTML = `<div class="en">${esc(c.en)}</div>${rdLine(c)}<div class="key">핵심 표현: <b>${esc(c.key)}</b></div>
+    $('#ansBox').innerHTML = `<div class="en">${jaHtml(c)}</div><div class="key">핵심 표현: <b>${esc(c.key)}</b></div>
       <div class="row"><button id="say">▶ 듣기</button><button id="bad">😵 몰랐어요</button><button id="good" class="primary">🙂 알았어요</button></div>`;
     speak(c.en, rate());
     $('#say').onclick = () => speak(c.en, rate());
@@ -496,7 +525,7 @@ function viewGen() {
   <div class="card"><h2>내가 만든 시나리오</h2>
     ${custom.length ? custom.slice().reverse().map(c => `<details class="scdet" ${S.genOpen === c.id ? 'open' : ''}><summary><b>${esc(c.icon || '💬')} ${esc(c.title)}</b> <span class="msg">${c.sentences.length}문장 · 눌러서 문장 보기</span></summary>
       <div class="row" style="margin:8px 0"><button class="small primary" data-prac="${esc(c.id)}">🎤 이 시나리오로 연습</button><button class="small" data-del="${esc(c.id)}">삭제</button></div>
-      ${c.sentences.map((x, i) => `<div class="pb"><div class="t"><div class="ex"><b>${esc(x.en)}</b></div>${rdLine(x)}<div class="msg">${esc(x.ko)}</div></div><button class="small" data-gsay="${esc(c.id)}:${i}">▶</button></div>`).join('')}
+      ${c.sentences.map((x, i) => `<div class="pb"><div class="t"><div class="ex"><b>${jaHtml(x)}</b></div><div class="msg">${esc(x.ko)}</div></div><button class="small" data-gsay="${esc(c.id)}:${i}">▶</button></div>`).join('')}
     </details>`).join('') : '<div class="msg">아직 없어요.</div>'}
   </div>`;
   S.genMsg = ''; S.genOpen = null;
@@ -561,7 +590,7 @@ function viewSettings() {
     <div class="msg">AI 통화는 침묵해도 끊기지 않아요. 다 말하고 나서 <b>⏹ 말 끝(보내기)</b> 버튼을 누르면 AI가 대답해요. 따라말하기만 위 시간으로 자동 끊겨요.</div>
   </div>
   <div class="card"><h2>🔊 음성</h2>
-    ${isJa() ? `<label class="chk"><input type="checkbox" id="showRd" ${store.get('showRd', true) !== false ? 'checked' : ''}> 일본어 문장 아래에 읽는 법(히라가나) 보여주기</label>` : ''}
+    ${isJa() ? `<label class="chk"><input type="checkbox" id="showRd" ${store.get('showRd', true) !== false ? 'checked' : ''}> 한자 위에 읽는 법(후리가나) 보여주기</label>` : ''}
     <label class="f">${isJa() ? '일본어 목소리' : '영어 목소리 (미국·영국·호주 등 다양하게 들어 보세요)'}</label>
     <select id="voice" style="width:100%"><option value="">자동 선택 (${esc(bestVoice()?.name || '기본')})</option>${vlist(isJa()).map(v => `<option value="${esc(v.name)}" ${v.name === store.get(isJa() ? 'voiceJa' : 'voice', '') ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select>
     <div class="row"><button id="test">▶ 미리 듣기</button></div>
@@ -921,7 +950,7 @@ function renderCallDetail(id, fresh) {
   const paint = () => {
     const x = store.get('calls', []).find(y => y.id === id)?.summary; if (!x) return;
     $('#sum').innerHTML = `<div class="sumtxt">${esc(x.summary)}</div>
-      <h3>🔑 주요 표현</h3>${(x.phrases || []).map((p, i) => `<div class="pb"><div class="t"><div><b>${esc(p.en)}</b>${p.rd ? ` <span class="msg">(${esc(p.rd)})</span>` : ''}</div><div class="ex">${esc(p.ko || '')}${p.tip ? ' · ' + esc(p.tip) : ''}</div></div><button class="small" data-ph="${i}">▶</button></div>`).join('') || '<div class="msg">없음</div>'}
+      <h3>🔑 주요 표현</h3>${(x.phrases || []).map((p, i) => `<div class="pb"><div class="t"><div><b>${jaHtml(p)}</b></div><div class="ex">${esc(p.ko || '')}${p.tip ? ' · ' + esc(p.tip) : ''}</div></div><button class="small" data-ph="${i}">▶</button></div>`).join('') || '<div class="msg">없음</div>'}
       ${(x.fixes || []).length ? `<h3>✏️ 이렇게 말하면 더 자연스러워요</h3>${x.fixes.map(f => `<div class="fix"><div class="w-miss">${esc(f.me)}</div><div class="w-ok">${esc(f.better)}</div><div class="msg">${esc(f.why || '')}</div></div>`).join('')}` : ''}`;
     $('#sum').querySelectorAll('[data-ph]').forEach(b => b.onclick = () => speak(x.phrases[+b.dataset.ph].en, rate(), null, c.lang === 'ja'));
   };
