@@ -304,7 +304,7 @@ function viewShadow() {
       <button id="rec" class="primary">🎤 따라 말하기</button>
     </div>
     <div class="row opts">
-      <label><input type="checkbox" id="hideEn" ${S.hideEn ? 'checked' : ''}> 영어 가리기</label>
+      <label><input type="checkbox" id="hideEn" ${S.hideEn ? 'checked' : ''}> ${isJa() ? '일본어' : '영어'} 가리기</label>
       <label><input type="checkbox" id="hideKo" ${S.hideKo ? 'checked' : ''}> 한국어 가리기</label>
       <label>속도 ${rateSelect('rate')}</label>
     </div>
@@ -400,7 +400,7 @@ function viewWrite() {
   const s = S.ws; const WP = pool(); const wn = WP.findIndex(p => p.en === s.en) + 1;
   view().innerHTML = `
   <div class="card">
-    <div class="meta">${esc(s.sc)} · ${wn}/${WP.length} · 한국어를 영어로 말하듯 써 보세요</div>
+    <div class="meta">${esc(s.sc)} · ${wn}/${WP.length} · 한국어를 ${isJa() ? '일본어' : '영어'}로 말하듯 써 보세요</div>
     <div class="ko big">${esc(s.ko)}</div>
     <textarea id="ans" placeholder="영어로 작성하세요" autocomplete="off" spellcheck="false"></textarea>
     <div class="row">
@@ -751,9 +751,9 @@ function viewCall() {
   view().innerHTML = `
   <div class="card">
     <h2>📞 AI 통화</h2>
-    <div class="msg">AI와 영어로 말해 보세요. 영어 과외 방식에서는 영어가 막히면 🇰🇷 버튼으로 한국어로 말해도 돼요. AI가 말하면 듣고, 내가 말하고 잠깐 쉬면 AI가 바로 대답해요. 끝내면 대화 기록과 핵심 표현 정리가 저장돼요. (Chrome 권장)</div>
+    <div class="msg">AI와 ${isJa() ? '일본어' : '영어'}로 말해 보세요. 과외 방식에서는 막히면 🇰🇷 버튼으로 한국어로 말해도 돼요. AI가 말하면 듣고, 내가 말하고 잠깐 쉬면 AI가 바로 대답해요. 끝내면 대화 기록과 핵심 표현 정리가 저장돼요. (Chrome 권장)</div>
     <label class="f">방식</label>
-    <select id="callMode" style="width:100%"><option value="tutor">🧑‍🏫 영어 과외 — 리액션 + 잘했는지 확인 + 교정 (한국어로 말해도 영어로 알려줘요)</option><option value="phone">📞 자연스러운 대화 — 전화처럼 대화만, 어색한 표현은 슬쩍 고쳐서</option></select>
+    <select id="callMode" style="width:100%"><option value="tutor">🧑‍🏫 ${isJa() ? '일본어' : '영어'} 과외 — 리액션 + 잘했는지 확인 + 교정 (한국어로 말해도 알려줘요)</option><option value="phone">📞 자연스러운 대화 — 전화처럼 대화만, 어색한 표현은 슬쩍 고쳐서</option></select>
     <label class="f">상황</label>
     <select id="callTopic" style="width:100%">${CALL_TOPICS.map(t => `<option value="${t.id}">${t.icon} ${esc(t.title)}</option>`).join('')}<option value="custom">✏️ 직접 입력</option></select>
     <input type="text" id="callCustom" style="width:100%;margin-top:8px" placeholder="예: 독일 고객사 구매 담당자, 납기 지연 사과 전화" hidden>
