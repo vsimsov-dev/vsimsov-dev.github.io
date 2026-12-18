@@ -19,7 +19,7 @@ const sidKey = () => isJa() ? 'sidJa' : 'sid';          // 언어마다 선택�
 const sidNow = () => store.get(sidKey(), 'all');
 // 일본어 모드: 문장의 읽는 법(히라가나)을 문장 아래에 보여줌
 // 일본어: 한자 위에 읽는 법(후리가나). fu(직접 지정) 또는 rd(히라가나 전체)에서 한자별 읽기를 맞춰 만든다.
-const KJ = /([\u4e00-\u9fff々〆]+)/;
+const KJ = /([0-9０-９\u4e00-\u9fff々〆]+)/;
 const toHira = t => t.replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
 function rubyParts(en, rd) {
   if (!rd || !KJ.test(en)) return null;
@@ -45,7 +45,7 @@ function jaHtml(s) {
   let parts = null;
   if (s.fu) { parts = []; let last = 0; s.fu.replace(/([\d\u4e00-\u9fff々〆]+)\[([^\]]+)\]/g, (m, a, b, idx) => { if (idx > last) parts.push([s.fu.slice(last, idx), '']); parts.push([a, b]); last = idx + m.length; }); if (last < s.fu.length) parts.push([s.fu.slice(last), '']); }
   else parts = rubyParts(s.en, s.rd);
-  if (!parts) return s.rd && KJ.test(s.en) ? `${plain}<div class="rd">${esc(s.rd)}</div>` : plain;
+  if (!parts) return plain;
   return parts.map(([a, b]) => b ? `<ruby>${esc(a)}<rt>${esc(b)}</rt></ruby>` : esc(a)).join('');
 }
 
@@ -177,6 +177,10 @@ function speak(text, rate = 1, onend, ja = isJa()) {
   u.lang = ja ? 'ja-JP' : 'en-US';
   const v = bestVoice(ja);
   if (v) { u.voice = v; u.lang = v.lang; }
+  if (ja && !window.__jaWarned) {   // 일본어 음성이 없거나 소리가 안 나는 기기 안내(한 번만)
+    let started = false; const warn = () => { if (started || window.__jaWarned) return; window.__jaWarned = true; alert('이 기기에서 일본어 소리가 나지 않아요.\n\n· 안드로이드: 설정 → 일반 관리 → 텍스트 음성 변환(Google) → 일본어 음성 데이터 설치\n· 아이폰: 설정 → 손쉬운 사용 → 말하기 콘텐츠 → 음성 → 일본어 다운로드\n· 무음 모드/미디어 볼륨도 확인해 주세요.'); };
+    u.onstart = () => { started = true; }; u.onerror = warn; setTimeout(warn, 2500);
+  }
   u.rate = rate; u.volume = 1; u.pitch = 1;
   if (onend) u.onend = onend;
   speechSynthesis.speak(u);
@@ -508,7 +512,7 @@ function phraseReview() {
 
 /* ---------- AI 시나리오 생성 ---------- */
 function viewGen() {
-  const custom = store.get('custom', []);
+  const custom = store.get('custom', []).filter(c => isJa() ? c.lang === 'ja' : c.lang !== 'ja');
   view().innerHTML = `
   <div class="card">
     <h2>✨ 내 상황에 맞는 연습 문장 만들기</h2>
@@ -776,7 +780,7 @@ const fmtDur = ms => `${Math.floor(ms / 60000)}분 ${Math.floor(ms / 1000) % 60}
 function viewCall() {
   if (S.call && S.call.live) return renderCallLive();
   if (S.callOpen) return renderCallDetail(S.callOpen);
-  const calls = store.get('calls', []).slice().sort((a, b) => b.ts - a.ts);
+  const calls = store.get('calls', []).filter(c => isJa() ? c.lang === 'ja' : c.lang !== 'ja').sort((a, b) => b.ts - a.ts);
   view().innerHTML = `
   <div class="card">
     <h2>📞 AI 통화</h2>
@@ -964,6 +968,7 @@ function renderCallDetail(id, fresh) {
 
 const VIEWS = { home: viewHome, shadow: viewShadow, listen: () => viewListen(true), write: viewWrite, phrase: viewPhrase, gen: viewGen, settings: viewSettings, call: viewCall };
 function go(tab) {
+  if (isJa() && JA_HIDDEN.includes(tab)) tab = 'shadow';
   if (tab === 'home') S.sparkUntil = Date.now() + 1500;   // 홈에 들어왔을 때만 막대 애니메이션
   if (tab === 'call' && S.call && S.call.live) return;   // 통화 중 탭을 다시 눌러도 끊기지 않게
   stopAll();
@@ -983,7 +988,11 @@ $('#scenarioSel').onchange = e => { store.set(sidKey(), e.target.value); S.si = 
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
 fillScenarioSel(); renderStats();
 // ---------- 언어 전환 (영어 ⇄ 일본어) ----------
-function renderLangBtn() { const b = $('#langBtn'); if (b) b.innerHTML = isJa() ? '🇯🇵<span> 日本語</span>' : '🇺🇸<span> English</span>'; }
+const JA_HIDDEN = ['listen', 'write'];   // 일본어 모드에서는 리스닝·영작 탭을 숨김
+function renderLangBtn() {
+  const b = $('#langBtn'); if (b) b.innerHTML = isJa() ? '🇯🇵<span> 日本語</span>' : '🇺🇸<span> English</span>';
+  document.querySelectorAll('nav [data-tab]').forEach(n => { n.hidden = isJa() && JA_HIDDEN.includes(n.dataset.tab); });
+}
 function setLang(l) {
   stopAll(); store.set('lang', l);
   S.ls = null; S.ws = null; S.callOpen = null; S.si = null;

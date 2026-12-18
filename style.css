@@ -223,3 +223,6 @@ body.gated{overflow:hidden}
 ruby rt{font-size:.5em;color:var(--sub);font-weight:400;letter-spacing:0}
 .en ruby,.ex ruby{ruby-position:over}
 .en:has(ruby),.ex:has(ruby){line-height:2.1}
+nav [data-tab][hidden]{display:none!important}
+ruby{ruby-align:center}
+ruby rt{letter-spacing:0;font-weight:400}
