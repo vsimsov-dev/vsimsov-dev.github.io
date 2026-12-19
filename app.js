@@ -278,13 +278,17 @@ function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs,
 }
 
 /* ---------- 단어 비교 ---------- */
+// 숫자(5)와 영어 단어(five)를 같은 것으로 비교하기 위한 표
+const NUM_WORDS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000 };
+const numNorm = n => /^\d+$/.test(n) ? String(+n) : (n in NUM_WORDS ? String(NUM_WORDS[n]) : n);
 function tokens(s) {
   if (isCjk()) {   // 일본어·중국어는 띄어쓰기가 없어 글자 단위로 비교 (가타카나=히라가나, 전각=반각 동일 취급)
     return Array.from(String(s).normalize('NFKC')).filter(ch => !/[\s\p{P}\p{S}]/u.test(ch))
       .map(ch => ({ raw: ch, n: ch.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase() }));
   }
-  return s.split(/\s+/).filter(Boolean)
-    .map(w => ({ raw: w, n: w.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9']/g, '') }))
+  return s.replace(/\b(\d{1,2}):([0-5]\d)\b/g, (_, h, mm) => mm === '00' ? h : `${h} ${mm}`)   // 8:00 = eight, 8:30 = eight thirty
+    .split(/[\s-]+/).filter(Boolean)   // check-out = check out 처럼 하이픈도 띄어쓰기로 취급
+    .map(w => ({ raw: w, n: numNorm(w.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9']/g, '')) }))
     .filter(x => x.n);
 }
 function compare(target, said) {
@@ -302,7 +306,8 @@ function compare(target, said) {
   while (i < a.length) ops.push({ w: a[i++].raw, ok: false });
   while (j < b.length) extra.push(b[j++].raw);
   const okN = ops.filter(o => o.ok).length;
-  const score = a.length ? Math.round(okN / Math.max(a.length, 1) * 100) : 0;
+  // 맞은 단어뿐 아니라 괜히 더 말한 단어(extra)도 감점한다
+  const score = a.length ? Math.round(Math.max(0, okN - extra.length) / a.length * 100) : 0;
   return { ops, extra, score };
 }
 function diffHtml(target, said, alt) {
@@ -360,8 +365,8 @@ function viewShadow() {
   <div class="card">
     <div class="meta">${esc(s.sc)} · ${S.si + 1}/${P.length}${best != null ? ` · 내 최고 ${best}점` : ''}</div>
     <div class="en ${S.hideEn ? 'blur' : ''}">${jaHtml(s)}</div>
-    <div class="ko ${S.hideKo ? 'blur' : ''}">${esc(s.ko)}</div>
-    <div class="key">핵심 표현: ${keyHtml(s)}</div>
+    <div class="ko">${esc(s.ko)}</div>
+    <div class="key">핵심 표현: <span class="${S.hideKey ? 'blur' : ''}">${keyHtml(s)}</span></div>
     <div class="row">
       <button id="play">▶ 듣기</button>
       <button id="slow">🐢 느리게</button>
@@ -370,7 +375,7 @@ function viewShadow() {
     </div>
     <div class="row opts">
       <label><input type="checkbox" id="hideEn" ${S.hideEn ? 'checked' : ''}> ${LNAME[LANG()]} 가리기</label>
-      <label><input type="checkbox" id="hideKo" ${S.hideKo ? 'checked' : ''}> 한국어 가리기</label>
+      <label><input type="checkbox" id="hideKey" ${S.hideKey ? 'checked' : ''}> 핵심 표현 가리기</label>
       <label>속도 ${rateSelect('rate')}</label>
     </div>
     <div class="msg">연습 순서: ① 보면서 듣기 → ② 연속 재생을 켜고 소리와 동시에 따라 말하기 → ③ 영어를 가리고 🎤로 말해서 점수 확인</div>
@@ -379,7 +384,7 @@ function viewShadow() {
   </div>`;
   bindBlur(); bindRate('rate');
   $('#hideEn').onchange = e => { S.hideEn = e.target.checked; viewShadow(); };
-  $('#hideKo').onchange = e => { S.hideKo = e.target.checked; viewShadow(); };
+  $('#hideKey').onchange = e => { S.hideKey = e.target.checked; viewShadow(); };
   $('#play').onclick = () => { stopAll(); speak(s.en, rate()); };
   $('#slow').onclick = () => { stopAll(); speak(s.en, 0.6); };
   $('#loop').onclick = e => {
