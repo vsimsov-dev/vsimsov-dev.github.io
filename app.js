@@ -82,11 +82,25 @@ function streakOf(st) {
 function bump(kind) {
   const st = store.get('stats', {}); const d = today();
   st[d] = st[d] || {}; st[d][kind] = (st[d][kind] || 0) + 1;
-  st[d]['L' + LANG()] = (st[d]['L' + LANG()] || 0) + 1;   // 언어별 공부 횟수(홈의 언어별 진도용)
+  st[d]['L' + LANG()] = (st[d]['L' + LANG()] || 0) + 1; st[d][LANG() + ':' + kind] = (st[d][LANG() + ':' + kind] || 0) + 1;   // 언어별 공부 횟수(홈의 언어별 진도용)
   store.set('stats', st); renderStats();
 }
+// 현재 언어의 기록만 골라낸다. 언어 표시가 없는 예전 기록은 영어로 본다.
+const KINDS = ['shadow', 'listen', 'write', 'call', 'vocab'];
+function statsFor(raw, lg) {
+  const out = {};
+  for (const d in raw) {
+    const t = raw[d] || {};
+    if (!Object.keys(t).some(k => /^L(en|ja|zh)$/.test(k))) { if (lg === 'en') out[d] = t; continue; }
+    const o = {}; let sum = 0;
+    for (const k of KINDS) { const v = t[lg + ':' + k] || 0; if (v) { o[k] = v; sum += v; } }
+    const rest = (t['L' + lg] || 0) - sum; if (rest > 0) o.shadow = (o.shadow || 0) + rest;
+    if (dayTotal(o)) out[d] = o;
+  }
+  return out;
+}
 function renderStats() {
-  const st = store.get('stats', {});
+  const st = statsFor(store.get('stats', {}), LANG());
   $('#stats').textContent = `오늘 ${dayTotal(st[today()])}회 · 연속 ${streakOf(st)}일`;
 }
 
@@ -681,7 +695,7 @@ async function loadShared() {
 const langDay = (t, lg) => !t ? 0 : Object.keys(t).some(k => /^L(en|ja|zh)$/.test(k)) ? (t['L' + lg] || 0) : (lg === 'en' ? dayTotal(t) : 0);
 function langProgressHtml(st) {
   const scores = store.get('scores', {}), calls = store.get('calls', []);
-  const rows = ['en', 'ja', 'zh'].map(lg => {
+  const rows = [LANG()].map(lg => {
     const n = langDay(st[today()], lg);
     let wk = 0, last = null;
     for (let i = 0; i < 60; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (langDay(st[today(d)], lg)) { if (i < 7) wk++; if (last == null) last = i; } }
@@ -692,13 +706,13 @@ function langProgressHtml(st) {
     const cc = calls.filter(c => langOf(c) === lg).length;
     const status = n ? `<span class="lt ok">오늘 ✅ ${n}회</span>` : `<span class="lt">${last == null ? '아직 시작 전' : `오늘 아직 · 마지막 ${last}일 전`}</span>`;
     const info = [`연습한 문장 ${done}/${sents.length}`, vk ? `단어 ${vdone}/${vt.length}` : null, `AI 통화 ${cc}회`, `최근 7일 중 ${wk}일`].filter(Boolean).join(' · ');
-    return `<button class="lrow ${LANG() === lg ? 'cur' : ''}" data-lg="${lg}"><span class="lf">${{ en: '🇺🇸', ja: '🇯🇵', zh: '🇨🇳' }[lg]}</span><div class="lm"><div><b>${LNAME[lg]}</b> ${status}</div><div class="msg">${info}</div></div></button>`;
+    return `<div class="lrow cur"><span class="lf">${{ en: '🇺🇸', ja: '🇯🇵', zh: '🇨🇳' }[lg]}</span><div class="lm"><div><b>${LNAME[lg]}</b> ${status}</div><div class="msg">${info}</div></div></div>`;
   });
-  return `<div class="card langprog"><h2>🌏 언어별 공부</h2>${rows.join('')}<div class="msg">눌러서 그 언어로 바꿔요. (언어별 횟수는 오늘부터 기록돼요)</div></div>`;
+  return `<div class="card langprog"><h2>${LNAME[LANG()]} 공부 현황</h2>${rows.join('')}<div class="msg">위 숫자와 달력은 ${LNAME[LANG()]} 기록만 보여줘요. 오른쪽 위 언어 버튼으로 바꿔 보세요.</div></div>`;
 }
 function viewHome() {
   if (Cloud.enabled && !S.shared) S.shared = Cloud.sharedCached();
-  const people = homePeople(), me = people[0], st = me.stats;
+  const people = homePeople().map(p => ({ ...p, stats: statsFor(p.stats, LANG()) })), me = people[0], st = me.stats;
   const now = new Date();
   S.cal = S.cal || { y: now.getFullYear(), m: now.getMonth() };
   S.calSel = S.calSel || today();
@@ -718,7 +732,7 @@ function viewHome() {
     const avs = Cloud.enabled && who.length ? `<span class="avs">${who.slice(0, 3).map(avImg).join('')}</span>` : '';
     cells.push(`<button class="day ${who.length ? 'done' : ''} ${avs ? 'hasav' : ''} ${k === today() ? 'today' : ''} ${k === S.calSel ? 'sel' : ''} ${k > today() ? 'future' : ''}" data-d="${k}">${avs}<span class="dn">${d}</span>${dayTotal(st[k]) ? '<span class="chk">✓</span>' : ''}</button>`);
   }
-  const rowOf = p => { const t = p.stats[S.calSel] || {}; return dayTotal(t) ? `따라말하기 ${t.shadow || 0}회 · 리스닝 ${t.listen || 0}회 · 영작 ${t.write || 0}회${t.call ? ` · AI 통화 ${t.call}회` : ''}` : '<span class="msg">기록 없음</span>'; };
+  const rowOf = p => { const t = p.stats[S.calSel] || {}; return dayTotal(t) ? `따라말하기 ${t.shadow || 0}회 · 리스닝 ${t.listen || 0}회 · 영작 ${t.write || 0}회${t.call ? ` · AI 통화 ${t.call}회` : ''}${t.vocab ? ` · 단어 퀴즈 ${t.vocab}회` : ''}` : '<span class="msg">기록 없음</span>'; };
   // 최근 7일 공부량 막대 (이름과 숫자 사이). 화면에 처음 들어왔을 때만 자라나는 애니메이션
   const anim = Date.now() < (S.sparkUntil || 0);
   const sparkOf = p => {
@@ -760,7 +774,6 @@ function viewHome() {
   $('#prevM').onclick = () => shift(-1); $('#nextM').onclick = () => shift(1);
   $('#todayM').onclick = () => { S.cal = null; S.calSel = today(); viewHome(); };
   document.querySelectorAll('.day[data-d]').forEach(b => b.onclick = () => { S.calSel = b.dataset.d; viewHome(); });
-  document.querySelectorAll('.lrow').forEach(b => b.onclick = () => { if (LANG() !== b.dataset.lg) setLang(b.dataset.lg); go('shadow'); });
   // 사진을 못 불러오면 이름 첫 글자로 대체
   document.querySelectorAll('.avs img, .pav img').forEach(im => im.onerror = () => { const s = document.createElement('span'); s.className = 'ini'; s.textContent = im.dataset.i || '?'; im.replaceWith(s); });
   loadShared();
@@ -1107,7 +1120,7 @@ function renderLangBtn() {
 function setLang(l) {
   stopAll(); store.set('lang', l);
   S.ls = null; S.ws = null; S.callOpen = null; S.si = null; S.vg = null; S.vq = null;
-  fillScenarioSel(); S.si = resumeIdx(); renderLangBtn();
+  fillScenarioSel(); S.si = resumeIdx(); renderLangBtn(); renderStats();
   go(store.get('tab', 'home'));
 }
 $('#langBtn').onclick = () => setLang({ en: 'ja', ja: 'zh', zh: 'en' }[LANG()]);
