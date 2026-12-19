@@ -60,7 +60,8 @@ function jaHtml(s) {
 }
 
 /* ---------- 데이터 ---------- */
-const scenarios = () => [...({ en: window.BUILTIN_SCENARIOS, ja: window.BUILTIN_SCENARIOS_JA, zh: window.BUILTIN_SCENARIOS_ZH }[LANG()] || []), ...store.get('custom', []).filter(c => langOf(c) === LANG())];
+const scenariosOf = lg => [...({ en: window.BUILTIN_SCENARIOS, ja: window.BUILTIN_SCENARIOS_JA, zh: window.BUILTIN_SCENARIOS_ZH }[lg] || []), ...store.get('custom', []).filter(c => langOf(c) === lg)];
+const scenarios = () => scenariosOf(LANG());
 function pool() {
   const sid = sidNow();
   const all = scenarios();
@@ -81,6 +82,7 @@ function streakOf(st) {
 function bump(kind) {
   const st = store.get('stats', {}); const d = today();
   st[d] = st[d] || {}; st[d][kind] = (st[d][kind] || 0) + 1;
+  st[d]['L' + LANG()] = (st[d]['L' + LANG()] || 0) + 1;   // 언어별 공부 횟수(홈의 언어별 진도용)
   store.set('stats', st); renderStats();
 }
 function renderStats() {
@@ -675,6 +677,25 @@ async function loadShared() {
   } catch { /* 오프라인 등: 마지막으로 받은 값을 계속 사용 */ }
   finally { S.sharedBusy = false; }
 }
+// 언어별 공부 기록: 'L언어' 키가 없는 예전 기록은 영어로 본다
+const langDay = (t, lg) => !t ? 0 : Object.keys(t).some(k => /^L(en|ja|zh)$/.test(k)) ? (t['L' + lg] || 0) : (lg === 'en' ? dayTotal(t) : 0);
+function langProgressHtml(st) {
+  const scores = store.get('scores', {}), calls = store.get('calls', []);
+  const rows = ['en', 'ja', 'zh'].map(lg => {
+    const n = langDay(st[today()], lg);
+    let wk = 0, last = null;
+    for (let i = 0; i < 60; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (langDay(st[today(d)], lg)) { if (i < 7) wk++; if (last == null) last = i; } }
+    const sents = scenariosOf(lg).flatMap(s => s.sentences), done = sents.filter(x => scores[x.en] != null).length;
+    const vk = lg === 'en' ? null : new Set(store.get(lg === 'zh' ? 'zhKnown' : 'jaKnown', []));
+    const vt = lg === 'en' ? 0 : (window['VOCAB_' + lg.toUpperCase()] || []).flatMap(g => g.w);
+    const vdone = vk ? vt.filter(w => vk.has(w[0])).length : 0;
+    const cc = calls.filter(c => langOf(c) === lg).length;
+    const status = n ? `<span class="lt ok">오늘 ✅ ${n}회</span>` : `<span class="lt">${last == null ? '아직 시작 전' : `오늘 아직 · 마지막 ${last}일 전`}</span>`;
+    const info = [`연습한 문장 ${done}/${sents.length}`, vk ? `단어 ${vdone}/${vt.length}` : null, `AI 통화 ${cc}회`, `최근 7일 중 ${wk}일`].filter(Boolean).join(' · ');
+    return `<button class="lrow ${LANG() === lg ? 'cur' : ''}" data-lg="${lg}"><span class="lf">${{ en: '🇺🇸', ja: '🇯🇵', zh: '🇨🇳' }[lg]}</span><div class="lm"><div><b>${LNAME[lg]}</b> ${status}</div><div class="msg">${info}</div></div></button>`;
+  });
+  return `<div class="card langprog"><h2>🌏 언어별 공부</h2>${rows.join('')}<div class="msg">눌러서 그 언어로 바꿔요. (언어별 횟수는 오늘부터 기록돼요)</div></div>`;
+}
 function viewHome() {
   if (Cloud.enabled && !S.shared) S.shared = Cloud.sharedCached();
   const people = homePeople(), me = people[0], st = me.stats;
@@ -715,7 +736,7 @@ function viewHome() {
         <div><b>${mine.month}</b><span>이번 달 공부한 날</span></div>
         <div><b>${mine.all}</b><span>전체 공부한 날</span></div>
       </div>`;
-  view().innerHTML = `
+  view().innerHTML = `${langProgressHtml(store.get('stats', {}))}
   <div class="card">
     ${Cloud.enabled && Cloud.nickname ? `<div class="msg" style="margin-bottom:10px">${esc(Cloud.nickname)}님, 오늘도 한 문장!</div>` : ''}
     ${board}
@@ -739,6 +760,7 @@ function viewHome() {
   $('#prevM').onclick = () => shift(-1); $('#nextM').onclick = () => shift(1);
   $('#todayM').onclick = () => { S.cal = null; S.calSel = today(); viewHome(); };
   document.querySelectorAll('.day[data-d]').forEach(b => b.onclick = () => { S.calSel = b.dataset.d; viewHome(); });
+  document.querySelectorAll('.lrow').forEach(b => b.onclick = () => { if (LANG() !== b.dataset.lg) setLang(b.dataset.lg); go('shadow'); });
   // 사진을 못 불러오면 이름 첫 글자로 대체
   document.querySelectorAll('.avs img, .pav img').forEach(im => im.onerror = () => { const s = document.createElement('span'); s.className = 'ini'; s.textContent = im.dataset.i || '?'; im.replaceWith(s); });
   loadShared();
@@ -998,17 +1020,19 @@ function renderCallDetail(id, fresh) {
   if (sm) paint(); else gen();
 }
 
-/* ---------- 중국어 단어장 ---------- */
-const vocabAll = () => (window.VOCAB_ZH || []).flatMap(g => g.w.map(w => ({ g: g.g, h: w[0], p: w[1], k: w[2] })));
+/* ---------- 단어장 (중국어·일본어) ---------- */
+const vdata = () => (window['VOCAB_' + LANG().toUpperCase()] || []);
+const knownKey = () => isZh() ? knownKey() : 'jaKnown';
+const vocabAll = () => vdata().flatMap(g => g.w.map(w => ({ g: g.g, h: w[0], p: w[1], k: w[2] })));
 const vocabSel = () => { const a = vocabAll(), g = S.vg || 'all'; return g === 'all' ? a : a.filter(w => w.g === g); };
 function viewVocab() {
   if (S.vq) return vocabQuiz();
-  const words = vocabSel(), known = new Set(store.get('zhKnown', [])), sel = S.vg || 'all';
+  const words = vocabSel(), known = new Set(store.get(knownKey(), [])), sel = S.vg || 'all';
   const nk = words.filter(w => known.has(w.h)).length;
   view().innerHTML = `
-  <div class="card"><h2>📚 중국어 단어장 <span class="msg">(HSK 3-4급 기본 ${vocabAll().length}단어)</span></h2>
-    <div class="vchips">${['all', ...(window.VOCAB_ZH || []).map(g => g.g)].map(g => `<button class="${g === sel ? 'on' : ''}" data-vg="${esc(g)}">${g === 'all' ? '전체' : esc(g)}</button>`).join('')}</div>
-    <div class="row" style="margin-top:10px"><label><input type="checkbox" id="vhp" ${S.vhp ? 'checked' : ''}> 병음 가리기</label><label><input type="checkbox" id="vhk" ${S.vhk ? 'checked' : ''}> 뜻 가리기</label></div>
+  <div class="card"><h2>📚 ${LNAME[LANG()]} 단어장 <span class="msg">(${isZh() ? 'HSK 3-4급 기본' : 'N3 이상 출장·업무'} ${vocabAll().length}단어)</span></h2>
+    <div class="vchips">${['all', ...vdata().map(g => g.g)].map(g => `<button class="${g === sel ? 'on' : ''}" data-vg="${esc(g)}">${g === 'all' ? '전체' : esc(g)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><label><input type="checkbox" id="vhp" ${S.vhp ? 'checked' : ''}> ${isZh() ? '병음' : '읽는 법'} 가리기</label><label><input type="checkbox" id="vhk" ${S.vhk ? 'checked' : ''}> 뜻 가리기</label></div>
     <div class="row" style="margin-top:10px"><button id="vquiz" class="primary">🎯 퀴즈 시작 (${words.length}단어)</button><span class="msg">외움 ${nk} / ${words.length}</span></div>
     <div class="msg">가린 글자는 눌러서 볼 수 있어요. ▶ 로 발음을 듣고, ☐ 를 눌러 외운 단어를 표시하세요.</div>
   </div>
@@ -1017,21 +1041,21 @@ function viewVocab() {
   $('#vhp').onchange = e => { S.vhp = e.target.checked; viewVocab(); };
   $('#vhk').onchange = e => { S.vhk = e.target.checked; viewVocab(); };
   view().querySelectorAll('.vp.blur,.vk.blur').forEach(e => e.onclick = () => e.classList.remove('blur'));
-  view().querySelectorAll('[data-vsay]').forEach(b => b.onclick = () => speak(words[+b.dataset.vsay].h, 0.85, null, 'zh'));
+  view().querySelectorAll('[data-vsay]').forEach(b => b.onclick = () => speak(words[+b.dataset.vsay].h, 0.85, null, LANG()));
   view().querySelectorAll('[data-vkn]').forEach(b => b.onclick = () => {
-    const h = words[+b.dataset.vkn].h, k = new Set(store.get('zhKnown', [])); k.has(h) ? k.delete(h) : k.add(h);
-    store.set('zhKnown', [...k]); b.textContent = k.has(h) ? '✅' : '☐';
+    const h = words[+b.dataset.vkn].h, k = new Set(store.get(knownKey(), [])); k.has(h) ? k.delete(h) : k.add(h);
+    store.set(knownKey(), [...k]); b.textContent = k.has(h) ? '✅' : '☐';
   });
   $('#vquiz').onclick = () => { if (words.length < 4) return; S.vq = { score: 0, n: 0 }; nextVocab(); };
 }
 function nextVocab() {
-  const words = vocabSel(), known = new Set(store.get('zhKnown', []));
+  const words = vocabSel(), known = new Set(store.get(knownKey(), []));
   const unk = words.filter(w => !known.has(w.h)), src = unk.length ? unk : words;
   const w = src[Math.floor(Math.random() * src.length)];
   const opts = [w]; while (opts.length < 4) { const o = vocabAll()[Math.floor(Math.random() * vocabAll().length)]; if (!opts.some(x => x.h === o.h || x.k === o.k)) opts.push(o); }
   opts.sort(() => Math.random() - 0.5);
   S.vq.cur = { w, opts, done: false };
-  vocabQuiz(); speak(w.h, 0.85, null, 'zh');
+  vocabQuiz(); speak(w.h, 0.85, null, LANG());
 }
 function vocabQuiz() {
   const q = S.vq, { w, opts, done } = q.cur;
@@ -1041,11 +1065,11 @@ function vocabQuiz() {
     <div class="vopts">${opts.map((o, i) => `<button data-o="${i}" class="vopt ${done ? (o.h === w.h ? 'ok' : (q.pick === i ? 'bad' : '')) : ''}" ${done ? 'disabled' : ''}>${esc(o.k)}</button>`).join('')}</div>
     <div class="row" style="margin-top:12px"><button id="vq-next" class="primary" ${done ? '' : 'disabled'}>다음 →</button><button id="vq-end">그만하기</button></div>
   </div>`;
-  $('#vq-say').onclick = () => speak(w.h, 0.85, null, 'zh');
+  $('#vq-say').onclick = () => speak(w.h, 0.85, null, LANG());
   view().querySelectorAll('[data-o]').forEach(b => b.onclick = () => {
-    const i = +b.dataset.o, ok = opts[i].h === w.h, k = new Set(store.get('zhKnown', []));
+    const i = +b.dataset.o, ok = opts[i].h === w.h, k = new Set(store.get(knownKey(), []));
     q.n++; q.pick = i; q.cur.done = true; if (ok) { q.score++; k.add(w.h); } else k.delete(w.h);
-    store.set('zhKnown', [...k]); bump('vocab'); vocabQuiz();
+    store.set(knownKey(), [...k]); bump('vocab'); vocabQuiz();
   });
   $('#vq-next').onclick = nextVocab;
   $('#vq-end').onclick = () => { S.vq = null; viewVocab(); };
@@ -1074,7 +1098,7 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.data
 fillScenarioSel(); renderStats();
 // ---------- 언어 전환 (영어 ⇄ 일본어) ----------
 const JA_HIDDEN = ['listen', 'write'];   // 일본어·중국어 모드에서는 리스닝·영작 탭을 숨김
-const tabHidden = t => (isCjk() && JA_HIDDEN.includes(t)) || (t === 'vocab' && !isZh());   // 단어장은 중국어 모드에서만
+const tabHidden = t => (isCjk() && JA_HIDDEN.includes(t)) || (t === 'vocab' && !isZh() && !isJa());   // 단어장은 일본어·중국어 모드에서만
 const LBTN = { en: '🇺🇸<span> English</span>', ja: '🇯🇵<span> 日本語</span>', zh: '🇨🇳<span> 中文</span>' };
 function renderLangBtn() {
   const b = $('#langBtn'); if (b) b.innerHTML = LBTN[LANG()];
@@ -1082,7 +1106,7 @@ function renderLangBtn() {
 }
 function setLang(l) {
   stopAll(); store.set('lang', l);
-  S.ls = null; S.ws = null; S.callOpen = null; S.si = null;
+  S.ls = null; S.ws = null; S.callOpen = null; S.si = null; S.vg = null; S.vq = null;
   fillScenarioSel(); S.si = resumeIdx(); renderLangBtn();
   go(store.get('tab', 'home'));
 }

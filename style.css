@@ -238,3 +238,12 @@ ruby rt{letter-spacing:0;font-weight:400}
 .vopt{text-align:left;padding:12px;font-size:16px}
 .vopt.ok{background:#e6f6ea;border-color:#2e9e4f}
 .vopt.bad{background:#fde8e8;border-color:#d33}
+
+/* ---------- 홈: 언어별 공부 ---------- */
+.langprog h2{margin-bottom:8px}
+.lrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 12px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;background:#fff;cursor:pointer}
+.lrow.cur{border-color:var(--accent)}
+.lrow .lf{font-size:26px}
+.lrow .lm{flex:1;min-width:0}
+.lt{font-size:13px;color:var(--sub);margin-left:6px}
+.lt.ok{color:#2e9e4f;font-weight:600}
