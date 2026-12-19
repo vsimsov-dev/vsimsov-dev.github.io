@@ -4,7 +4,6 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,Bl
 header{background:var(--card);border-bottom:1px solid var(--line);padding:12px 16px 0;position:sticky;top:0;z-index:5}
 .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 h1{font-size:18px;margin:0}
-.stats{font-size:13px;color:var(--sub)}
 .scenario{margin:8px 0}
 select,input[type=text],input[type=password],textarea{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
 textarea{width:100%;min-height:84px;resize:vertical}
@@ -106,7 +105,6 @@ nav i{font-style:normal;margin-right:4px}
 .pav{width:40px;height:40px;border-radius:50%;overflow:hidden;flex:none;display:inline-flex}
 .pav img,.pav .ini{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .pname{flex:1;min-width:0;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tdone{font-size:11px;color:var(--ok);font-weight:600;margin-left:4px}
 .day .avs{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14% 6% 6%}
 .day .avs img,.day .avs .ini{flex:none;height:100%;max-height:100%;aspect-ratio:1/1;width:auto;border-radius:50%;object-fit:cover;font-size:13px;border:2px solid #fff;box-shadow:0 0 0 1px #9bd5b2;box-sizing:border-box}
 .day .avs>*+*{margin-left:-22%}   /* 여러 명이면 살짝 겹쳐서 동그라미 나란히 */
@@ -267,7 +265,7 @@ ruby rt{letter-spacing:0;font-weight:400}
 .pko{margin-top:2px;font-size:15px;color:var(--sub)}
 
 /* 사람 카드 가운데: 언어별 칩 (컴팩트) */
-.pmid .plangs{flex-basis:auto;gap:4px;margin-top:6px;flex-wrap:wrap}
+.pmid .plangs{flex-basis:auto;gap:4px;margin-top:6px;flex-wrap:nowrap}
 .pmid .pl{padding:2px 7px;gap:3px;font-size:12px;white-space:nowrap}
 .pmid .pl b{font-size:13px}
 .pmid .pl em{font-size:11px;color:var(--sub)}

@@ -85,7 +85,7 @@ function bump(kind) {
   const st = store.get('stats', {}); const d = today();
   st[d] = st[d] || {}; st[d][kind] = (st[d][kind] || 0) + 1;
   st[d]['L' + LANG()] = (st[d]['L' + LANG()] || 0) + 1; st[d][LANG() + ':' + kind] = (st[d][LANG() + ':' + kind] || 0) + 1;   // 언어별 공부 횟수(홈의 언어별 진도용)
-  store.set('stats', st); renderStats();
+  store.set('stats', st);
 }
 // 현재 언어의 기록만 골라낸다. 언어 표시가 없는 예전 기록은 영어로 본다.
 const KINDS = ['shadow', 'listen', 'write', 'call', 'vocab'];
@@ -102,10 +102,6 @@ function statsFor(raw, lg) {
     if (dayTotal(o)) out[d] = o;
   }
   return out;
-}
-function renderStats() {
-  const st = store.get('stats', {});
-  $('#stats').textContent = `오늘 ${dayTotal(st[today()])}회 · 연속 ${streakOf(st)}일`;
 }
 
 /* ---------- 인트로 송 ---------- */
@@ -522,16 +518,23 @@ function phraseList() {
   });
 }
 function phraseReview() {
-  const cards = store.get('cards', {}); const now = Date.now();
-  const due = pool().filter(p => !cards[p.en] || cards[p.en].due <= now)
-    .sort((a, b) => (cards[a.en]?.due ?? 0) - (cards[b.en]?.due ?? 0));
+  if (!S.rq) {
+    const cards = store.get('cards', {}); const now = Date.now();
+    S.rq = pool().filter(p => !cards[p.en] || cards[p.en].due <= now)
+      .sort((a, b) => (cards[a.en]?.due ?? 0) - (cards[b.en]?.due ?? 0));
+    S.ri = 0;
+  }
   const body = $('#pbBody');
-  if (!due.length) { body.innerHTML = `<div class="card"><h2>🎉 오늘 복습할 카드를 모두 끝냈어요!</h2><div class="msg">내일 다시 오거나 다른 상황을 선택해 보세요.</div></div>`; return; }
-  const c = due[0];
-  body.innerHTML = `<div class="card"><div class="meta">남은 카드 ${due.length}개 · ${esc(c.sc)}</div>
+  if (!S.rq.length) { body.innerHTML = `<div class="card"><h2>🎉 오늘 복습할 카드를 모두 끝냈어요!</h2><div class="msg">내일 다시 오거나 다른 상황을 선택해 보세요.</div></div>`; return; }
+  S.ri = Math.min(Math.max(S.ri, 0), S.rq.length - 1);
+  const c = S.rq[S.ri];
+  body.innerHTML = `<div class="card"><div class="meta">카드 ${S.ri + 1} / ${S.rq.length} · ${esc(c.sc)}</div>
+    <div class="row" style="margin:6px 0"><button id="prev" class="small" ${S.ri === 0 ? 'disabled' : ''}>◀ 이전</button><button id="next" class="small" ${S.ri === S.rq.length - 1 ? 'disabled' : ''}>다음 ▶</button></div>
     <div class="msg">영어로 먼저 소리 내어 말해 본 뒤 정답을 확인하세요.</div>
     <div class="ko big">${esc(c.ko)}</div>
     <div id="ansBox"><button id="show" class="primary">정답 보기</button></div></div>`;
+  $('#prev').onclick = () => { S.ri--; phraseReview(); };
+  $('#next').onclick = () => { S.ri++; phraseReview(); };
   $('#show').onclick = () => {
     $('#ansBox').innerHTML = `<div class="en">${jaHtml(c)}</div><div class="key">핵심 표현: ${keyHtml(c)}</div>
       <div class="row"><button id="say">▶ 듣기</button><button id="bad">😵 몰랐어요</button><button id="good" class="primary">🙂 알았어요</button></div>`;
@@ -540,7 +543,9 @@ function phraseReview() {
     const mark = ok => {
       const cs = store.get('cards', {}); const box = ok ? Math.min((cs[c.en]?.box ?? 0) + 1, INTERVALS.length - 1) : 0;
       cs[c.en] = { box, due: ok ? Date.now() + INTERVALS[box] * 86400000 : Date.now() + 10 * 60000, u: Date.now() };
-      store.set('cards', cs); phraseReview();
+      store.set('cards', cs);
+      if (S.ri < S.rq.length - 1) S.ri++; else S.rq = null;
+      phraseReview();
     };
     $('#good').onclick = () => mark(true); $('#bad').onclick = () => mark(false);
   };
@@ -570,7 +575,7 @@ function viewGen() {
   </div>`;
   S.genMsg = ''; S.genOpen = null;
   document.querySelectorAll('[data-gsay]').forEach(b => b.onclick = () => { const [id, i] = b.dataset.gsay.split(':'); const c = store.get('custom', []).find(x => x.id === id); if (c) { stopAll(); speak(c.sentences[+i].en, rate()); } });
-  document.querySelectorAll('[data-prac]').forEach(b => b.onclick = () => { store.set(sidKey(), b.dataset.prac); fillScenarioSel(); S.si = resumeIdx(); S.ls = null; S.ws = null; go('shadow'); });
+  document.querySelectorAll('[data-prac]').forEach(b => b.onclick = () => { store.set(sidKey(), b.dataset.prac); fillScenarioSel(); S.si = resumeIdx(); S.ls = null; S.ws = null; S.rq = null; go('shadow'); });
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
     if (!confirm('이 시나리오를 삭제할까요?')) return;
     store.set('customDeleted', [...store.get('customDeleted', []), b.dataset.del]);
@@ -668,7 +673,7 @@ function viewSettings() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
     a.download = 'english-coach-backup.json'; a.click();
   };
-  $('#reset').onclick = () => { if (confirm('점수·복습 카드·연습 기록을 초기화할까요? (직접 만든 시나리오는 유지)')) { ['scores', 'cards', 'stats'].forEach(k => localStorage.removeItem('ec:' + k)); renderStats(); if (Cloud.enabled) Cloud.resetRemote(); } };
+  $('#reset').onclick = () => { if (confirm('점수·복습 카드·연습 기록을 초기화할까요? (직접 만든 시나리오는 유지)')) { ['scores', 'cards', 'stats'].forEach(k => localStorage.removeItem('ec:' + k)); S.rq = null; if (Cloud.enabled) Cloud.resetRemote(); } };
 }
 
 /* ---------- 홈 (달력) ---------- */
@@ -719,7 +724,7 @@ function viewHome() {
   const sumOf = p => {
     let month = 0;
     for (let d = 1; d <= days; d++) { if (dayTotal(p.stats[key(d)])) month++; }
-    return { streak: streakOf(p.stats), month, all: Object.keys(p.stats).filter(k => dayTotal(p.stats[k])).length, todayDone: !!dayTotal(p.stats[today()]) };
+    return { streak: streakOf(p.stats), month, all: Object.keys(p.stats).filter(k => dayTotal(p.stats[k])).length };
   };
   const sums = people.map(sumOf), mine = sums[0];
   const cells = [];
@@ -743,8 +748,8 @@ function viewHome() {
     return `<div class="spark ${anim ? 'anim' : ''}" role="img" aria-label="최근 7일 공부량">${w.map((x, j) => `<span class="sb ${x.t ? 't' : ''} ${x.n ? 'on' : ''}" title="${x.k.slice(5)} · ${x.n}회"><i style="height:${x.n ? Math.max(14, Math.round(x.n / mx * 100)) : 0}%;--i:${j}"></i><em>${x.wd}</em></span>`).join('')}</div>`;
   };
   const board = people.length > 1
-    ? `<div class="board">${people.map((p, i) => `<div class="pcard ${p.me ? 'mine' : ''}"><span class="pav">${avImg(p)}</span>
-        <div class="pmid"><div class="pname">${esc(p.name)}${p.me ? ' (나)' : ''}${sums[i].todayDone ? ' <span class="tdone">오늘 ✓</span>' : ''}</div>${langChips(p.stats)}</div></div>`).join('')}</div>`
+    ? `<div class="board">${people.map(p => `<div class="pcard ${p.me ? 'mine' : ''}"><span class="pav">${avImg(p)}</span>
+        <div class="pmid"><div class="pname">${esc(p.name)}${p.me ? ' (나)' : ''}</div>${langChips(p.stats)}</div></div>`).join('')}</div>`
     : `<div class="homesum">
         <div><b>${mine.streak}</b><span>연속 일수</span></div>
         <div><b>${mine.month}</b><span>이번 달 공부한 날</span></div>
@@ -1104,9 +1109,9 @@ function fillScenarioSel() {
   sel.innerHTML = `<option value="all">전체 섞어서</option>` + scenarios().map(s => `<option value="${esc(s.id)}" ${s.id === cur ? 'selected' : ''}>${esc(s.icon || '💬')} ${esc(s.title)}</option>`).join('');
   sel.value = cur;
 }
-$('#scenarioSel').onchange = e => { store.set(sidKey(), e.target.value); S.si = resumeIdx(); S.ls = null; S.ws = null; go(store.get('tab', 'shadow')); };
+$('#scenarioSel').onchange = e => { store.set(sidKey(), e.target.value); S.si = resumeIdx(); S.ls = null; S.ws = null; S.rq = null; go(store.get('tab', 'shadow')); };
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
-fillScenarioSel(); renderStats();
+fillScenarioSel();
 // ---------- 언어 전환 (영어 ⇄ 일본어) ----------
 const JA_HIDDEN = ['listen', 'write'];   // 일본어·중국어 모드에서는 리스닝·영작 탭을 숨김
 const tabHidden = t => (isCjk() && JA_HIDDEN.includes(t)) || (t === 'vocab' && !isZh() && !isJa());   // 단어장은 일본어·중국어 모드에서만
@@ -1117,8 +1122,8 @@ function renderLangBtn() {
 }
 function setLang(l) {
   stopAll(); store.set('lang', l);
-  S.ls = null; S.ws = null; S.callOpen = null; S.si = null; S.vg = null; S.vq = null;
-  fillScenarioSel(); S.si = resumeIdx(); renderLangBtn(); renderStats();
+  S.ls = null; S.ws = null; S.callOpen = null; S.si = null; S.vg = null; S.vq = null; S.rq = null;
+  fillScenarioSel(); S.si = resumeIdx(); renderLangBtn();
   go(store.get('tab', 'home'));
 }
 $('#langBtn').onclick = () => setLang({ en: 'ja', ja: 'zh', zh: 'en' }[LANG()]);
@@ -1150,11 +1155,11 @@ let started = false;
 function startApp() {
   if (started) return; started = true;
   document.body.classList.remove('gated'); $('#gate').hidden = true;
-  fillScenarioSel(); renderStats(); renderMe(); go('home');
+  fillScenarioSel(); renderMe(); go('home');
   if (introDue()) showIntroSplash();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (Cloud.enabled) {
-    Cloud.onChange = () => { renderStats(); renderMe(); if (store.get('tab', 'home') === 'home') viewHome(); };
+    Cloud.onChange = () => { renderMe(); if (store.get('tab', 'home') === 'home') viewHome(); };
     Cloud.sync();
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
