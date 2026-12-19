@@ -89,11 +89,13 @@ function bump(kind) {
 }
 // 현재 언어의 기록만 골라낸다. 언어 표시가 없는 예전 기록은 영어로 본다.
 const KINDS = ['shadow', 'listen', 'write', 'call', 'vocab'];
+// 언어 표시가 없는 예전 기록: 단어 퀴즈는 중국어, 나머지는 영어로 본다
+const legacyFor = (t, lg) => { const { vocab, ...rest } = t; return lg === 'en' ? rest : lg === 'zh' && vocab ? { vocab } : {}; };
 function statsFor(raw, lg) {
   const out = {};
   for (const d in raw) {
     const t = raw[d] || {};
-    if (!Object.keys(t).some(k => /^L(en|ja|zh)$/.test(k))) { if (lg === 'en') out[d] = t; continue; }
+    if (!Object.keys(t).some(k => /^L(en|ja|zh)$/.test(k))) { const o = legacyFor(t, lg); if (dayTotal(o)) out[d] = o; continue; }
     const o = {}; let sum = 0;
     for (const k of KINDS) { const v = t[lg + ':' + k] || 0; if (v) { o[k] = v; sum += v; } }
     const rest = (t['L' + lg] || 0) - sum; if (rest > 0) o.shadow = (o.shadow || 0) + rest;
@@ -694,7 +696,7 @@ async function loadShared() {
   finally { S.sharedBusy = false; }
 }
 // 언어별 공부 기록: 'L언어' 키가 없는 예전 기록은 영어로 본다
-const langDay = (t, lg) => !t ? 0 : Object.keys(t).some(k => /^L(en|ja|zh)$/.test(k)) ? (t['L' + lg] || 0) : (lg === 'en' ? dayTotal(t) : 0);
+const langDay = (t, lg) => !t ? 0 : Object.keys(t).some(k => /^L(en|ja|zh)$/.test(k)) ? (t['L' + lg] || 0) : dayTotal(legacyFor(t, lg));
 // 사람별 언어별 한눈에: 오늘 횟수 + 최근 7일 중 공부한 날
 const LFLAG = { en: '🇺🇸', ja: '🇯🇵', zh: '🇨🇳' };
 function langChips(raw) {
@@ -726,7 +728,11 @@ function viewHome() {
     const avs = Cloud.enabled && who.length ? `<span class="avs">${who.slice(0, 3).map(avImg).join('')}</span>` : '';
     cells.push(`<button class="day ${who.length ? 'done' : ''} ${avs ? 'hasav' : ''} ${k === today() ? 'today' : ''} ${k === S.calSel ? 'sel' : ''} ${k > today() ? 'future' : ''}" data-d="${k}">${avs}<span class="dn">${d}</span>${dayTotal(st[k]) ? '<span class="chk">✓</span>' : ''}</button>`);
   }
-  const rowOf = p => { const t = p.stats[S.calSel] || {}; return dayTotal(t) ? `따라말하기 ${t.shadow || 0}회 · 리스닝 ${t.listen || 0}회 · 영작 ${t.write || 0}회${t.call ? ` · AI 통화 ${t.call}회` : ''}${t.vocab ? ` · 단어 퀴즈 ${t.vocab}회` : ''}` : '<span class="msg">기록 없음</span>'; };
+  const KL = { shadow: '따라말하기', listen: '리스닝', write: '영작', call: 'AI 통화', vocab: '단어 퀴즈' };
+  const rowOf = p => {
+    const lines = ['en', 'ja', 'zh'].map(lg => { const t = statsFor(p.stats, lg)[S.calSel]; return dayTotal(t) ? `<div class="dl">${LFLAG[lg]} <b>${LNAME[lg]}</b> · ${Object.keys(KL).filter(k => t[k]).map(k => `${KL[k]} ${t[k]}회`).join(' · ')}</div>` : ''; }).join('');
+    return lines || '<div class="dl msg">기록 없음</div>';
+  };
   // 최근 7일 공부량 막대 (이름과 숫자 사이). 화면에 처음 들어왔을 때만 자라나는 애니메이션
   const anim = Date.now() < (S.sparkUntil || 0);
   const sparkOf = p => {
@@ -759,7 +765,7 @@ function viewHome() {
     </div>
     <div class="daydetail">
       <b>${esc(S.calSel.replace(/-/g, '.'))}</b>
-      ${people.length > 1 ? people.map(p => `<div class="drow"><b>${esc(p.name)}</b> · ${rowOf(p)}</div>`).join('') : ' · ' + rowOf(me)}
+      ${people.length > 1 ? people.map(p => `<div class="drow"><b>${esc(p.name)}</b>${rowOf(p)}</div>`).join('') : rowOf(me)}
       ${mine.count ? `<div class="msg">이번 달 총 ${mine.count}회 연습</div>` : ''}
     </div>
   </div>`;

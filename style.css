@@ -277,3 +277,5 @@ ruby rt{letter-spacing:0;font-weight:400}
 .pmid .pl em{font-size:11px;color:var(--sub)}
 .pmid .pl.on em{color:#1f7a3a}
 @media(min-width:521px){.pmid .plangs{flex:1;justify-content:center;margin-top:0}}
+.drow .dl{margin:2px 0 0 4px;font-size:14px}
+.drow .dl.msg{color:var(--sub)}
