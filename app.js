@@ -701,7 +701,7 @@ function langChips(raw) {
   return `<div class="plangs">${['en', 'ja', 'zh'].map(lg => {
     const n = langDay(raw[today()], lg); let wk = 0;
     for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (langDay(raw[today(d)], lg)) wk++; }
-    return `<span class="pl ${n ? 'on' : ''}"><i>${LFLAG[lg]}</i><b>${LNAME[lg]}</b><em>${n ? '오늘 ' + n + '회' : '오늘 –'} · 주 ${wk}일</em></span>`;
+    return `<span class="pl ${n ? 'on' : ''}" title="${LNAME[lg]}: 오늘 ${n}회 · 최근 7일 중 ${wk}일"><i>${LFLAG[lg]}</i><b>${n || '–'}</b><em>주${wk}일</em></span>`;
   }).join('')}</div>`;
 }
 function viewHome() {
@@ -737,8 +737,8 @@ function viewHome() {
   };
   const board = people.length > 1
     ? `<div class="board">${people.map((p, i) => `<div class="pcard ${p.me ? 'mine' : ''}"><span class="pav">${avImg(p)}</span>
-        <div class="pmid"><div class="pname">${esc(p.name)}${p.me ? ' (나)' : ''}${sums[i].todayDone ? ' <span class="tdone">오늘 ✓</span>' : ''}</div>${sparkOf(p)}</div>
-        <div class="pnums"><div><b>${sums[i].streak}</b><span>연속</span></div><div><b>${sums[i].month}</b><span>이번 달</span></div><div><b>${sums[i].all}</b><span>전체</span></div></div>${langChips(p.stats)}</div>`).join('')}</div>`
+        <div class="pmid"><div class="pname">${esc(p.name)}${p.me ? ' (나)' : ''}${sums[i].todayDone ? ' <span class="tdone">오늘 ✓</span>' : ''}</div>${langChips(p.stats)}</div>
+        <div class="pnums"><div><b>${sums[i].streak}</b><span>연속</span></div><div><b>${sums[i].month}</b><span>이번 달</span></div><div><b>${sums[i].all}</b><span>전체</span></div></div></div>`).join('')}</div>`
     : `<div class="homesum">
         <div><b>${mine.streak}</b><span>연속 일수</span></div>
         <div><b>${mine.month}</b><span>이번 달 공부한 날</span></div>

@@ -269,3 +269,11 @@ ruby rt{letter-spacing:0;font-weight:400}
 .pkey .kmean{font-size:15px;font-weight:400}
 .pen{margin-top:6px;font-size:15px;font-weight:400;color:var(--sub)}
 .pko{margin-top:2px;font-size:15px;color:var(--sub)}
+
+/* 사람 카드 가운데: 언어별 칩 (컴팩트) */
+.pmid .plangs{flex-basis:auto;gap:4px;margin-top:6px;flex-wrap:nowrap}
+.pmid .pl{padding:2px 7px;gap:3px;font-size:12px;white-space:nowrap}
+.pmid .pl b{font-size:13px}
+.pmid .pl em{font-size:11px;color:var(--sub)}
+.pmid .pl.on em{color:#1f7a3a}
+@media(min-width:521px){.pmid .plangs{flex:1;justify-content:center;margin-top:0}}
