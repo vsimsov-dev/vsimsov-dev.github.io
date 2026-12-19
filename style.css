@@ -101,7 +101,7 @@ nav i{font-style:normal;margin-right:4px}
 /* ---------- 함께 쓰는 달력: 점수판 + 여러 사람 사진 ---------- */
 .ini{display:inline-flex;align-items:center;justify-content:center;background:#dfe7ff;color:var(--accent);font-weight:700}
 .board{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
-.pcard{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:#fafbff}
+.pcard{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:#fafbff}
 .pcard.mine{background:#eef3ff;border-color:#bcd0ff}
 .pav{width:40px;height:40px;border-radius:50%;overflow:hidden;flex:none;display:inline-flex}
 .pav img,.pav .ini{width:100%;height:100%;object-fit:cover;border-radius:50%}
@@ -255,3 +255,11 @@ ruby rt{letter-spacing:0;font-weight:400}
 .kmean{color:var(--sub)}
 .key .kmean{font-weight:400}
 .pen:has(ruby){line-height:2.1}
+
+/* ---------- 사람별 언어별 현황 ---------- */
+.plangs{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}
+.pl{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:12px;color:var(--sub)}
+.pl i{font-style:normal;font-size:14px}
+.pl b{font-weight:600;color:inherit}
+.pl em{font-style:normal}
+.pl.on{border-color:#2e9e4f;color:#1f7a3a;background:#f0faf3}

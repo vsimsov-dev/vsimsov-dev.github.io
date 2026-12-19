@@ -102,7 +102,7 @@ function statsFor(raw, lg) {
   return out;
 }
 function renderStats() {
-  const st = statsFor(store.get('stats', {}), LANG());
+  const st = store.get('stats', {});
   $('#stats').textContent = `오늘 ${dayTotal(st[today()])}회 · 연속 ${streakOf(st)}일`;
 }
 
@@ -695,26 +695,18 @@ async function loadShared() {
 }
 // 언어별 공부 기록: 'L언어' 키가 없는 예전 기록은 영어로 본다
 const langDay = (t, lg) => !t ? 0 : Object.keys(t).some(k => /^L(en|ja|zh)$/.test(k)) ? (t['L' + lg] || 0) : (lg === 'en' ? dayTotal(t) : 0);
-function langProgressHtml(st) {
-  const scores = store.get('scores', {}), calls = store.get('calls', []);
-  const rows = [LANG()].map(lg => {
-    const n = langDay(st[today()], lg);
-    let wk = 0, last = null;
-    for (let i = 0; i < 60; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (langDay(st[today(d)], lg)) { if (i < 7) wk++; if (last == null) last = i; } }
-    const sents = scenariosOf(lg).flatMap(s => s.sentences), done = sents.filter(x => scores[x.en] != null).length;
-    const vk = lg === 'en' ? null : new Set(store.get(lg === 'zh' ? 'zhKnown' : 'jaKnown', []));
-    const vt = lg === 'en' ? 0 : (window['VOCAB_' + lg.toUpperCase()] || []).flatMap(g => g.w);
-    const vdone = vk ? vt.filter(w => vk.has(w[0])).length : 0;
-    const cc = calls.filter(c => langOf(c) === lg).length;
-    const status = n ? `<span class="lt ok">오늘 ✅ ${n}회</span>` : `<span class="lt">${last == null ? '아직 시작 전' : `오늘 아직 · 마지막 ${last}일 전`}</span>`;
-    const info = [`연습한 문장 ${done}/${sents.length}`, vk ? `단어 ${vdone}/${vt.length}` : null, `AI 통화 ${cc}회`, `최근 7일 중 ${wk}일`].filter(Boolean).join(' · ');
-    return `<div class="lrow cur"><span class="lf">${{ en: '🇺🇸', ja: '🇯🇵', zh: '🇨🇳' }[lg]}</span><div class="lm"><div><b>${LNAME[lg]}</b> ${status}</div><div class="msg">${info}</div></div></div>`;
-  });
-  return `<div class="card langprog"><h2>${LNAME[LANG()]} 공부 현황</h2>${rows.join('')}<div class="msg">위 숫자와 달력은 ${LNAME[LANG()]} 기록만 보여줘요. 오른쪽 위 언어 버튼으로 바꿔 보세요.</div></div>`;
+// 사람별 언어별 한눈에: 오늘 횟수 + 최근 7일 중 공부한 날
+const LFLAG = { en: '🇺🇸', ja: '🇯🇵', zh: '🇨🇳' };
+function langChips(raw) {
+  return `<div class="plangs">${['en', 'ja', 'zh'].map(lg => {
+    const n = langDay(raw[today()], lg); let wk = 0;
+    for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (langDay(raw[today(d)], lg)) wk++; }
+    return `<span class="pl ${n ? 'on' : ''}"><i>${LFLAG[lg]}</i><b>${LNAME[lg]}</b><em>${n ? '오늘 ' + n + '회' : '오늘 –'} · 주 ${wk}일</em></span>`;
+  }).join('')}</div>`;
 }
 function viewHome() {
   if (Cloud.enabled && !S.shared) S.shared = Cloud.sharedCached();
-  const people = homePeople().map(p => ({ ...p, stats: statsFor(p.stats, LANG()) })), me = people[0], st = me.stats;
+  const people = homePeople(), me = people[0], st = me.stats;
   const now = new Date();
   S.cal = S.cal || { y: now.getFullYear(), m: now.getMonth() };
   S.calSel = S.calSel || today();
@@ -746,14 +738,13 @@ function viewHome() {
   const board = people.length > 1
     ? `<div class="board">${people.map((p, i) => `<div class="pcard ${p.me ? 'mine' : ''}"><span class="pav">${avImg(p)}</span>
         <div class="pmid"><div class="pname">${esc(p.name)}${p.me ? ' (나)' : ''}${sums[i].todayDone ? ' <span class="tdone">오늘 ✓</span>' : ''}</div>${sparkOf(p)}</div>
-        <div class="pnums"><div><b>${sums[i].streak}</b><span>연속</span></div><div><b>${sums[i].month}</b><span>이번 달</span></div><div><b>${sums[i].all}</b><span>전체</span></div></div></div>`).join('')}</div>`
+        <div class="pnums"><div><b>${sums[i].streak}</b><span>연속</span></div><div><b>${sums[i].month}</b><span>이번 달</span></div><div><b>${sums[i].all}</b><span>전체</span></div></div>${langChips(p.stats)}</div>`).join('')}</div>`
     : `<div class="homesum">
         <div><b>${mine.streak}</b><span>연속 일수</span></div>
         <div><b>${mine.month}</b><span>이번 달 공부한 날</span></div>
         <div><b>${mine.all}</b><span>전체 공부한 날</span></div>
-      </div>`;
-  view().innerHTML = `${langProgressHtml(store.get('stats', {}))}
-  <div class="card">
+      </div>${langChips(me.stats)}`;
+  view().innerHTML = `  <div class="card">
     ${Cloud.enabled && Cloud.nickname ? `<div class="msg" style="margin-bottom:10px">${esc(Cloud.nickname)}님, 오늘도 한 문장!</div>` : ''}
     ${board}
     <div class="calhead">
