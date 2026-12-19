@@ -523,22 +523,36 @@ function phraseList() {
     const [id, i] = b.dataset.say.split(':'); speak(list.find(s => s.id === id).sentences[+i].en, rate());
   });
 }
+const RF = [['all', '전체'], ['unknown', '모르는 것'], ['known', '아는 것']];
 function phraseReview() {
+  const cards = store.get('cards', {});
+  const all = pool();
+  const knownN = all.filter(p => (cards[p.en]?.box ?? 0) > 0).length;
+  const pct = all.length ? Math.round(knownN / all.length * 100) : 0;
   if (!S.rq) {
-    const cards = store.get('cards', {}); const now = Date.now();
-    S.rq = pool().filter(p => !cards[p.en] || cards[p.en].due <= now)
+    const now = Date.now(), rf = S.rf || 'all';
+    S.rq = (rf === 'all' ? all.filter(p => !cards[p.en] || cards[p.en].due <= now)
+      : all.filter(p => ((cards[p.en]?.box ?? 0) > 0) === (rf === 'known')))
       .sort((a, b) => (cards[a.en]?.due ?? 0) - (cards[b.en]?.due ?? 0));
     S.ri = 0;
   }
   const body = $('#pbBody');
-  if (!S.rq.length) { body.innerHTML = `<div class="card"><h2>🎉 오늘 복습할 카드를 모두 끝냈어요!</h2><div class="msg">내일 다시 오거나 다른 상황을 선택해 보세요.</div></div>`; return; }
+  const statHtml = `<div class="card"><div class="msg">아는 표현 ${knownN} / ${all.length}개 (${pct}%)</div>
+    <div class="vchips">${RF.map(([v, l]) => `<button class="${(S.rf || 'all') === v ? 'on' : ''}" data-rf="${v}">${l}</button>`).join('')}</div></div>`;
+  if (!S.rq.length) {
+    const msg = (S.rf || 'all') === 'unknown' ? '🎉 모르는 표현을 모두 익혔어요!' : (S.rf === 'known' ? '아직 아는 표현이 없어요' : '🎉 오늘 복습할 카드를 모두 끝냈어요!');
+    body.innerHTML = statHtml + `<div class="card"><h2>${msg}</h2><div class="msg">내일 다시 오거나 다른 상황을 선택해 보세요.</div></div>`;
+    document.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { S.rf = b.dataset.rf; S.rq = null; phraseReview(); });
+    return;
+  }
   S.ri = Math.min(Math.max(S.ri, 0), S.rq.length - 1);
   const c = S.rq[S.ri];
-  body.innerHTML = `<div class="card"><div class="meta">카드 ${S.ri + 1} / ${S.rq.length} · ${esc(c.sc)}</div>
+  body.innerHTML = statHtml + `<div class="card"><div class="meta">카드 ${S.ri + 1} / ${S.rq.length} · ${esc(c.sc)}</div>
     <div class="row" style="margin:6px 0"><button id="prev" class="small" ${S.ri === 0 ? 'disabled' : ''}>◀ 이전</button><button id="next" class="small" ${S.ri === S.rq.length - 1 ? 'disabled' : ''}>다음 ▶</button></div>
     <div class="msg">영어로 먼저 소리 내어 말해 본 뒤 정답을 확인하세요.</div>
     <div class="ko big">${esc(c.ko)}</div>
     <div id="ansBox"><button id="show" class="primary">정답 보기</button></div></div>`;
+  document.querySelectorAll('[data-rf]').forEach(b => b.onclick = () => { S.rf = b.dataset.rf; S.rq = null; phraseReview(); });
   $('#prev').onclick = () => { S.ri--; phraseReview(); };
   $('#next').onclick = () => { S.ri++; phraseReview(); };
   $('#show').onclick = () => {
