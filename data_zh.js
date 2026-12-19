@@ -6,8 +6,8 @@ window.BUILTIN_SCENARIOS_ZH = [
   "title": "인사·자기소개",
   "sentences": [
    {
-    "en": "你好，我叫沈素英。",
-    "rd": "nǐ hǎo wǒ jiào shěn sù yīng",
+    "en": "你好，我叫沈昭英。",
+    "rd": "nǐ hǎo wǒ jiào shěn zhāo yīng",
     "ko": "안녕하세요, 저는 심소영입니다.",
     "key": "我叫"
    },

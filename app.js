@@ -19,6 +19,8 @@ const isCjk = () => LANG() !== 'en';                      // 일본어·중국�
 const LC = { en: 'en-US', ja: 'ja-JP', zh: 'zh-CN' };
 const LNAME = { en: '영어', ja: '일본어', zh: '중국어' };
 const langOf = c => c.lang || 'en';
+const keyMean = x => x.km || (window.KEYMEAN || {})[x.key] || '';   // 핵심 표현 자체의 뜻
+const keyHtml = x => `<b>${esc(x.key)}</b>${keyMean(x) ? ` <span class="kmean">= ${esc(keyMean(x))}</span>` : ''}`;
 const speechLang = () => LC[LANG()];
 const sidKey = () => ({ en: 'sid', ja: 'sidJa', zh: 'sidZh' })[LANG()];          // 언어마다 선택한 상황을 따로 기억
 const sidNow = () => store.get(sidKey(), 'all');
@@ -361,7 +363,7 @@ function viewShadow() {
     <div class="meta">${esc(s.sc)} · ${S.si + 1}/${P.length}${best != null ? ` · 내 최고 ${best}점` : ''}</div>
     <div class="en ${S.hideEn ? 'blur' : ''}">${jaHtml(s)}</div>
     <div class="ko ${S.hideKo ? 'blur' : ''}">${esc(s.ko)}</div>
-    <div class="key">핵심 표현: <b>${esc(s.key)}</b></div>
+    <div class="key">핵심 표현: ${keyHtml(s)}</div>
     <div class="row">
       <button id="play">▶ 듣기</button>
       <button id="slow">🐢 느리게</button>
@@ -448,7 +450,7 @@ function viewListen(autoplay) {
   $('#check').onclick = () => {
     const v = $('#ans').value.trim(); if (!v) return;
     const d = diffHtml(s.en, v, s.rd);
-    $('#result').innerHTML = `<div class="result">${d.html}${isCjk() ? `<div class="ex">${jaHtml(s)}</div>` : ''}<div class="ko">${esc(s.ko)}</div><div class="key">핵심 표현: <b>${esc(s.key)}</b></div>
+    $('#result').innerHTML = `<div class="result">${d.html}${isCjk() ? `<div class="ex">${jaHtml(s)}</div>` : ''}<div class="ko">${esc(s.ko)}</div><div class="key">핵심 표현: ${keyHtml(s)}</div>
       <div><button id="again">▶ 다시 듣기</button></div></div>`;
     $('#again').onclick = () => speak(s.en, rate());
     bump('listen');
@@ -476,12 +478,12 @@ function viewWrite() {
     </div>
     <div id="result"></div>
   </div>`;
-  $('#hint').onclick = () => { $('#result').innerHTML = `<div class="result msg">이 표현을 써 보세요: <b>${esc(s.key)}</b></div>`; };
+  $('#hint').onclick = () => { $('#result').innerHTML = `<div class="result msg">이 표현을 써 보세요: ${keyHtml(s)}</div>`; };
   $('#check').onclick = () => {
     const v = $('#ans').value.trim(); if (!v) return;
     const d = diffHtml(s.en, v, s.rd);
     $('#result').innerHTML = `<div class="result"><div class="msg">모범 답안과 비교한 결과예요. 표현이 달라도 뜻이 통하면 괜찮아요 — 필요하면 ✨AI 첨삭을 써 보세요.</div>${d.html}
-      ${isCjk() ? `<div class="ex">${jaHtml(s)}</div>` : ''}<div class="key">핵심 표현: <b>${esc(s.key)}</b></div><div><button id="say">▶ 모범 답안 듣기</button></div></div>`;
+      ${isCjk() ? `<div class="ex">${jaHtml(s)}</div>` : ''}<div class="key">핵심 표현: ${keyHtml(s)}</div><div><button id="say">▶ 모범 답안 듣기</button></div></div>`;
     $('#say').onclick = () => speak(s.en, rate());
     bump('write');
   };
@@ -512,7 +514,7 @@ function phraseList() {
   const sid = sidNow();
   const list = scenarios().filter(s => sid === 'all' || s.id === sid);
   $('#pbBody').innerHTML = list.map(sc => `<div class="card"><h2>${sc.icon || '💬'} ${esc(sc.title)}</h2>
-    ${sc.sentences.map((x, i) => `<div class="pb"><div class="t"><div><span class="k">${esc(x.key)}</span> · ${esc(x.ko)}</div><div class="ex">${jaHtml(x)}</div></div><button class="small" data-say="${esc(sc.id)}:${i}">▶</button></div>`).join('')}</div>`).join('');
+    ${sc.sentences.map((x, i) => `<div class="pb"><div class="t"><div class="pen">${jaHtml(x)}</div><div class="pko">${esc(x.ko)}</div><div class="pkey"><span class="k">${esc(x.key)}</span>${keyMean(x) ? ` <span class="kmean">= ${esc(keyMean(x))}</span>` : ''}</div></div><button class="small" data-say="${esc(sc.id)}:${i}">▶</button></div>`).join('')}</div>`).join('');
   document.querySelectorAll('[data-say]').forEach(b => b.onclick = () => {
     const [id, i] = b.dataset.say.split(':'); speak(list.find(s => s.id === id).sentences[+i].en, rate());
   });
@@ -529,7 +531,7 @@ function phraseReview() {
     <div class="ko big">${esc(c.ko)}</div>
     <div id="ansBox"><button id="show" class="primary">정답 보기</button></div></div>`;
   $('#show').onclick = () => {
-    $('#ansBox').innerHTML = `<div class="en">${jaHtml(c)}</div><div class="key">핵심 표현: <b>${esc(c.key)}</b></div>
+    $('#ansBox').innerHTML = `<div class="en">${jaHtml(c)}</div><div class="key">핵심 표현: ${keyHtml(c)}</div>
       <div class="row"><button id="say">▶ 듣기</button><button id="bad">😵 몰랐어요</button><button id="good" class="primary">🙂 알았어요</button></div>`;
     speak(c.en, rate());
     $('#say').onclick = () => speak(c.en, rate());
@@ -585,20 +587,20 @@ function viewGen() {
       const t = await claude(zh ? `I am a Korean polymer (polypropylene) researcher and a complete beginner in Chinese (about HSK 3-4 level). Create a spoken-Mandarin practice scenario (simplified Chinese, simple common vocabulary, short sentences) about: "${topic}".
 Write ${n} ${lvl} natural sentences that I would really say or hear in this situation (a mix of questions, answers and useful reactions). Each sentence should be 6-18 Chinese characters. Do not use 儿化 (erhua) and do not use Latin letters or digits.
 Return ONLY valid JSON, no markdown, in this exact shape (the field name "en" must contain the CHINESE sentence):
-{"title":"짧은 한국어 제목","icon":"one emoji","sentences":[{"en":"Chinese sentence in simplified characters","rd":"pinyin with tone marks, ONE syllable per Chinese character, separated by single spaces, no punctuation (use yì/yí and bú/bù tone changes)","ko":"자연스러운 한국어 번역","key":"reusable chunk copied EXACTLY from the Chinese sentence (2-6 characters)"}]}
+{"title":"짧은 한국어 제목","icon":"one emoji","sentences":[{"en":"Chinese sentence in simplified characters","rd":"pinyin with tone marks, ONE syllable per Chinese character, separated by single spaces, no punctuation (use yì/yí and bú/bù tone changes)","ko":"자연스러운 한국어 번역","key":"reusable chunk copied EXACTLY from the Chinese sentence (2-6 characters)","km":"한국어로, key 표현 자체의 짧은 뜻 (예: ~해 주실 수 있나요?)"}]}
 Important: inside the JSON string values never use double quotes (use 「」 instead) and no line breaks.` : ja ? `I am a Korean polymer (polypropylene) researcher who travels to Japan on business. Create a spoken-Japanese practice scenario (business Japanese, around JLPT N3-N2 level, polite です・ます and natural keigo) about: "${topic}".
 Write ${n} ${lvl} natural sentences that I would really say or hear in this situation (a mix of questions, answers and useful reactions). Each sentence should be 12-40 characters.
 Return ONLY valid JSON, no markdown, in this exact shape (the field name "en" must contain the JAPANESE sentence):
-{"title":"짧은 한국어 제목","icon":"one emoji","sentences":[{"en":"Japanese sentence","rd":"the whole sentence written only in hiragana (katakana words stay katakana), no kanji","ko":"자연스러운 한국어 번역","key":"reusable chunk copied EXACTLY from the Japanese sentence (3-10 characters)"}]}
+{"title":"짧은 한국어 제목","icon":"one emoji","sentences":[{"en":"Japanese sentence","rd":"the whole sentence written only in hiragana (katakana words stay katakana), no kanji","ko":"자연스러운 한국어 번역","key":"reusable chunk copied EXACTLY from the Japanese sentence (3-10 characters)","km":"한국어로, key 표현 자체의 짧은 뜻 (예: ~해 주실 수 있나요?)"}]}
 Important: inside the JSON string values never use double quotes (use 「」 or single quotes instead) and no line breaks.` : `I am a Korean polymer (polypropylene) researcher who sometimes travels abroad for work. Create a spoken-English practice scenario about: "${topic}".
 Write ${n} ${lvl} natural spoken sentences that I would really say or hear in this situation (a mix of questions, answers and useful reactions). Each sentence should be 6-18 words.
 Return ONLY valid JSON, no markdown, in this exact shape:
-{"title":"짧은 한국어 제목","icon":"one emoji","sentences":[{"en":"English sentence","ko":"자연스러운 한국어 번역","key":"reusable chunk copied EXACTLY from the English sentence (2-6 words)"}]}
+{"title":"짧은 한국어 제목","icon":"one emoji","sentences":[{"en":"English sentence","ko":"자연스러운 한국어 번역","key":"reusable chunk copied EXACTLY from the English sentence (2-6 words)","km":"한국어로, key 표현 자체의 짧은 뜻 (예: ~해 주실 수 있나요?)"}]}
 Important: inside the JSON string values never use double quotes (use single quotes instead) and no line breaks.`, 3000);
         try { j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch (e) { lastErr = e; }
       }
       if (!j) throw lastErr || new Error('형식 오류');
-      const sentences = (j.sentences || []).filter(x => x.en && x.ko).map(x => ({ en: x.en.trim(), ...((ja || zh) ? { rd: String(x.rd || '').trim() } : {}), ko: x.ko.trim(), key: x.key && x.en.includes(x.key) ? x.key : ((ja || zh) ? x.en.slice(0, 6) : x.en.split(' ').slice(0, 3).join(' ')) }));
+      const sentences = (j.sentences || []).filter(x => x.en && x.ko).map(x => ({ en: x.en.trim(), ...((ja || zh) ? { rd: String(x.rd || '').trim() } : {}), ko: x.ko.trim(), km: String(x.km || '').trim(), key: x.key && x.en.includes(x.key) ? x.key : ((ja || zh) ? x.en.slice(0, 6) : x.en.split(' ').slice(0, 3).join(' ')) }));
       if (!sentences.length) throw new Error('문장을 만들지 못했어요. 다시 시도해 주세요.');
       const sc = { id: 'c' + Date.now(), icon: j.icon || '💬', title: j.title || topic.slice(0, 20), ...((ja || zh) ? { lang: LANG() } : {}), sentences };
       store.set('custom', [...store.get('custom', []), sc]);

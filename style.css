@@ -247,3 +247,11 @@ ruby rt{letter-spacing:0;font-weight:400}
 .lrow .lm{flex:1;min-width:0}
 .lt{font-size:13px;color:var(--sub);margin-left:6px}
 .lt.ok{color:#2e9e4f;font-weight:600}
+
+/* ---------- 표현집: 문장 → 해석 → 핵심 표현 뜻 ---------- */
+.pen{font-size:17px;font-weight:600;line-height:1.5}
+.pko{margin-top:2px;color:var(--text,#222)}
+.pkey{margin-top:4px;font-size:14px}
+.kmean{color:var(--sub)}
+.key .kmean{font-weight:400}
+.pen:has(ruby){line-height:2.1}
