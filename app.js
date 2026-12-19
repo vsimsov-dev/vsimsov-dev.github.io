@@ -14,8 +14,13 @@ let loopTok = 0;         // 연속 재생 토큰
 /* ---------- 언어 (영어 / 일본어) ---------- */
 const LANG = () => store.get('lang', 'en');
 const isJa = () => LANG() === 'ja';
-const speechLang = () => isJa() ? 'ja-JP' : 'en-US';
-const sidKey = () => isJa() ? 'sidJa' : 'sid';          // 언어마다 선택한 상황을 따로 기억
+const isZh = () => LANG() === 'zh';
+const isCjk = () => LANG() !== 'en';                      // 일본어·중국어: 띄어쓰기가 없어 글자 단위로 채점
+const LC = { en: 'en-US', ja: 'ja-JP', zh: 'zh-CN' };
+const LNAME = { en: '영어', ja: '일본어', zh: '중국어' };
+const langOf = c => c.lang || 'en';
+const speechLang = () => LC[LANG()];
+const sidKey = () => ({ en: 'sid', ja: 'sidJa', zh: 'sidZh' })[LANG()];          // 언어마다 선택한 상황을 따로 기억
 const sidNow = () => store.get(sidKey(), 'all');
 // 일본어 모드: 문장의 읽는 법(히라가나)을 문장 아래에 보여줌
 // 일본어: 한자 위에 읽는 법(후리가나). fu(직접 지정) 또는 rd(히라가나 전체)에서 한자별 읽기를 맞춰 만든다.
@@ -41,7 +46,12 @@ function rubyParts(en, rd) {
 }
 function jaHtml(s) {
   const plain = esc(s.en);
-  if (!isJa() || store.get('showRd', true) === false) return plain;
+  if (!isCjk() || store.get('showRd', true) === false) return plain;
+  if (isZh()) {   // 중국어: 한자 한 글자 위에 병음 한 음절
+    const sy = String(s.rd || '').trim().split(/\s+/).filter(Boolean), H = /[\u4e00-\u9fff]/;
+    if (Array.from(s.en).filter(c => H.test(c)).length !== sy.length) return plain;
+    let k = 0; return Array.from(s.en).map(c => H.test(c) ? `<ruby>${esc(c)}<rt>${esc(sy[k++])}</rt></ruby>` : esc(c)).join('');
+  }
   let parts = null;
   if (s.fu) { parts = []; let last = 0; s.fu.replace(/([\d\u4e00-\u9fff々〆]+)\[([^\]]+)\]/g, (m, a, b, idx) => { if (idx > last) parts.push([s.fu.slice(last, idx), '']); parts.push([a, b]); last = idx + m.length; }); if (last < s.fu.length) parts.push([s.fu.slice(last), '']); }
   else parts = rubyParts(s.en, s.rd);
@@ -50,9 +60,7 @@ function jaHtml(s) {
 }
 
 /* ---------- 데이터 ---------- */
-const scenarios = () => isJa()
-  ? [...(window.BUILTIN_SCENARIOS_JA || []), ...store.get('custom', []).filter(c => c.lang === 'ja')]
-  : [...window.BUILTIN_SCENARIOS, ...store.get('custom', []).filter(c => c.lang !== 'ja')];
+const scenarios = () => [...({ en: window.BUILTIN_SCENARIOS, ja: window.BUILTIN_SCENARIOS_JA, zh: window.BUILTIN_SCENARIOS_ZH }[LANG()] || []), ...store.get('custom', []).filter(c => langOf(c) === LANG())];
 function pool() {
   const sid = sidNow();
   const all = scenarios();
@@ -63,7 +71,7 @@ function pool() {
 
 /* ---------- 통계 ---------- */
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const dayTotal = t => t ? (t.shadow || 0) + (t.listen || 0) + (t.write || 0) + (t.call || 0) : 0;
+const dayTotal = t => t ? (t.shadow || 0) + (t.listen || 0) + (t.write || 0) + (t.call || 0) + (t.vocab || 0) : 0;
 function streakOf(st) {
   let streak = 0; const d = new Date();
   if (!dayTotal(st[today(d)])) d.setDate(d.getDate() - 1);
@@ -154,31 +162,39 @@ let voices = [];
 const NOVELTY = /whisper|bad news|good news|bells|boing|bubbles|cellos|jester|organ|superstar|trinoids|wobble|zarvox|albert|fred|junior|kathy|ralph|hysterical|deranged|princess|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley|nicky/i;
 // 자연스러운 목소리 우선순위 (앞일수록 우선)
 const PREFERRED = [/google us english/i, /premium|enhanced|natural/i, /^ava\b/i, /^samantha/i, /^allison/i, /^zoe/i, /^evan/i, /^tom\b/i, /^alex/i, /^daniel/i, /^karen/i, /^moira/i];
+const PREFERRED_ZH = [/premium|enhanced|natural|neural/i, /xiaoxiao|yunxi|xiaoyi|huihui|yaoyao/i, /google.*(普通话|chinese)/i, /tingting|ting-ting|meijia|mei-jia/i, /lilian|yu-shu|yushu/i];
 const PREFERRED_JA = [/premium|enhanced|natural|neural/i, /nanami|keita/i, /google 日本語/i, /otoya|o-ren/i, /kyoko/i, /haruka|ayumi|sayaka/i];
 function loadVoices() { voices = speechSynthesis.getVoices().filter(v => !NOVELTY.test(v.name)); }
-const vlist = ja => voices.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(ja ? 'ja' : 'en'));
-function bestVoice(ja = isJa()) {
-  const vs = vlist(ja);
-  const saved = vs.find(v => v.name === store.get(ja ? 'voiceJa' : 'voice', ''));
+const VKEY = { en: 'voice', ja: 'voiceJa', zh: 'voiceZh' };
+const vlist = lg => voices.filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(lg || 'en'));
+function bestVoice(lg = LANG()) {
+  const vs = vlist(lg);
+  const saved = vs.find(v => v.name === store.get(VKEY[lg], ''));
   if (saved) return saved;
-  if (ja) {
+  if (lg === 'ja') {
     for (const re of PREFERRED_JA) { const v = vs.find(v => re.test(v.name)); if (v) return v; }
     return vs.find(v => v.lang.replace('_', '-').toLowerCase() === 'ja-jp') || vs[0];
+  }
+  if (lg === 'zh') {
+    const cn = vs.filter(v => /^zh-cn/i.test(v.lang.replace('_', '-'))); const pool = cn.length ? cn : vs;
+    for (const re of PREFERRED_ZH) { const v = pool.find(v => re.test(v.name)); if (v) return v; }
+    return pool[0];
   }
   for (const re of PREFERRED) { const v = vs.find(v => re.test(v.name) && v.lang.startsWith('en-US')) || vs.find(v => re.test(v.name)); if (v) return v; }
   return vs.find(v => v.lang === 'en-US') || vs[0];
 }
 if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
-function speak(text, rate = 1, onend, ja = isJa()) {
+function speak(text, rate = 1, onend, lg = LANG()) {
+  const ja = lg !== 'en';
   stopIntro();
   if (!('speechSynthesis' in window)) { alert('이 브라우저는 음성 합성을 지원하지 않아요. Chrome을 사용해 주세요.'); return; }
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = ja ? 'ja-JP' : 'en-US';
-  const v = bestVoice(ja);
+  u.lang = LC[lg] || 'en-US';
+  const v = bestVoice(lg);
   if (v) { u.voice = v; u.lang = v.lang; }
   if (ja && !window.__jaWarned) {   // 일본어 음성이 없거나 소리가 안 나는 기기 안내(한 번만)
-    let started = false; const warn = () => { if (started || window.__jaWarned) return; window.__jaWarned = true; alert('이 기기에서 일본어 소리가 나지 않아요.\n\n· 안드로이드: 설정 → 일반 관리 → 텍스트 음성 변환(Google) → 일본어 음성 데이터 설치\n· 아이폰: 설정 → 손쉬운 사용 → 말하기 콘텐츠 → 음성 → 일본어 다운로드\n· 무음 모드/미디어 볼륨도 확인해 주세요.'); };
+    let started = false; const warn = () => { if (started || window.__jaWarned) return; window.__jaWarned = true; alert('이 기기에서 ' + LNAME[lg] + ' 소리가 나지 않아요.\n\n· 안드로이드: 설정 → 일반 관리 → 텍스트 음성 변환(Google) → ' + LNAME[lg] + ' 음성 데이터 설치\n· 아이폰: 설정 → 손쉬운 사용 → 말하기 콘텐츠 → 음성 → ' + LNAME[lg] + ' 다운로드\n· 무음 모드/미디어 볼륨도 확인해 주세요.'); };
     u.onstart = () => { started = true; }; u.onerror = warn; setTimeout(warn, 2500);
   }
   u.rate = rate; u.volume = 1; u.pitch = 1;
@@ -247,7 +263,7 @@ function startRecognition({ onInterim, onFinal, onError, onEnd, idleMs, startMs,
 
 /* ---------- 단어 비교 ---------- */
 function tokens(s) {
-  if (isJa()) {   // 일본어는 띄어쓰기가 없어 글자 단위로 비교 (가타카나=히라가나, 전각=반각 동일 취급)
+  if (isCjk()) {   // 일본어·중국어는 띄어쓰기가 없어 글자 단위로 비교 (가타카나=히라가나, 전각=반각 동일 취급)
     return Array.from(String(s).normalize('NFKC')).filter(ch => !/[\s\p{P}\p{S}]/u.test(ch))
       .map(ch => ({ raw: ch, n: ch.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase() }));
   }
@@ -276,9 +292,9 @@ function compare(target, said) {
 function diffHtml(target, said, alt) {
   let r = compare(target, said);
   if (isJa() && alt) { const r2 = compare(alt, said); if (r2.score > r.score) r = r2; }   // 한자 대신 히라가나로 인식돼도 읽는 법과 비교해 인정
-  const { ops, extra, score } = r, sep = isJa() ? '' : ' ';
+  const { ops, extra, score } = r, sep = isCjk() ? '' : ' ';
   const cls = score >= 90 ? 'hi' : score >= 70 ? 'mid' : 'lo';
-  const msg = score >= 90 ? '완벽해요! 🎉' : score >= 70 ? '좋아요, 거의 다 왔어요' : isJa() ? '빨간 글자를 다시 들어보고 도전해 보세요' : '빨간 단어를 다시 들어보고 도전해 보세요';
+  const msg = score >= 90 ? '완벽해요! 🎉' : score >= 70 ? '좋아요, 거의 다 왔어요' : isCjk() ? '빨간 글자를 다시 들어보고 도전해 보세요' : '빨간 단어를 다시 들어보고 도전해 보세요';
   return {
     score,
     html: `<div class="score ${cls}">${score}점 <span class="msg">${msg}</span></div>
@@ -319,8 +335,8 @@ const rate = () => S.rate ?? store.get('rate', 1);
 /* ---------- 따라말하기 ---------- */
 // 따라말하기 진도: 시나리오별로 '여기까지 했다' 위치를 저장하고, 다시 들어오면 그 다음 문장부터 보여줌
 const posAll = () => store.get('pos', {});
-function markDone(i) { const p = posAll(); p[(isJa() ? 'ja:' : '') + sidNow()] = i; store.set('pos', p); }
-function resumeIdx() { const n = pool().length; const d = posAll()[(isJa() ? 'ja:' : '') + sidNow()]; return d == null || !n ? 0 : (d + 1) % n; }
+function markDone(i) { const p = posAll(); p[(isCjk() ? LANG() + ':' : '') + sidNow()] = i; store.set('pos', p); }
+function resumeIdx() { const n = pool().length; const d = posAll()[(isCjk() ? LANG() + ':' : '') + sidNow()]; return d == null || !n ? 0 : (d + 1) % n; }
 function viewShadow() {
   const P = pool(); S.si = Math.min(S.si || 0, P.length - 1);
   const s = P[S.si]; const best = store.get('scores', {})[s.en];
@@ -337,7 +353,7 @@ function viewShadow() {
       <button id="rec" class="primary">🎤 따라 말하기</button>
     </div>
     <div class="row opts">
-      <label><input type="checkbox" id="hideEn" ${S.hideEn ? 'checked' : ''}> ${isJa() ? '일본어' : '영어'} 가리기</label>
+      <label><input type="checkbox" id="hideEn" ${S.hideEn ? 'checked' : ''}> ${LNAME[LANG()]} 가리기</label>
       <label><input type="checkbox" id="hideKo" ${S.hideKo ? 'checked' : ''}> 한국어 가리기</label>
       <label>속도 ${rateSelect('rate')}</label>
     </div>
@@ -412,11 +428,11 @@ function viewListen(autoplay) {
   const play = r => { speak(s.en, r); S.lplays = (S.lplays || 0) + 1; $('#plays').textContent = `재생 ${S.lplays}회`; };
   $('#play').onclick = () => play(rate());
   $('#slow').onclick = () => play(0.6);
-  $('#hint').onclick = () => { $('#result').innerHTML = `<div class="result msg">${isJa() ? '첫 다섯 글자' : '첫 세 단어'}: <b>${esc(tokens(s.en).slice(0, isJa() ? 5 : 3).map(t => t.raw).join(isJa() ? '' : ' '))}</b> …</div>`; };
+  $('#hint').onclick = () => { $('#result').innerHTML = `<div class="result msg">${isCjk() ? '첫 다섯 글자' : '첫 세 단어'}: <b>${esc(tokens(s.en).slice(0, isCjk() ? 5 : 3).map(t => t.raw).join(isCjk() ? '' : ' '))}</b> …</div>`; };
   $('#check').onclick = () => {
     const v = $('#ans').value.trim(); if (!v) return;
     const d = diffHtml(s.en, v, s.rd);
-    $('#result').innerHTML = `<div class="result">${d.html}${isJa() ? `<div class="ex">${jaHtml(s)}</div>` : ''}<div class="ko">${esc(s.ko)}</div><div class="key">핵심 표현: <b>${esc(s.key)}</b></div>
+    $('#result').innerHTML = `<div class="result">${d.html}${isCjk() ? `<div class="ex">${jaHtml(s)}</div>` : ''}<div class="ko">${esc(s.ko)}</div><div class="key">핵심 표현: <b>${esc(s.key)}</b></div>
       <div><button id="again">▶ 다시 듣기</button></div></div>`;
     $('#again').onclick = () => speak(s.en, rate());
     bump('listen');
@@ -433,7 +449,7 @@ function viewWrite() {
   const s = S.ws; const WP = pool(); const wn = WP.findIndex(p => p.en === s.en) + 1;
   view().innerHTML = `
   <div class="card">
-    <div class="meta">${esc(s.sc)} · ${wn}/${WP.length} · 한국어를 ${isJa() ? '일본어' : '영어'}로 말하듯 써 보세요</div>
+    <div class="meta">${esc(s.sc)} · ${wn}/${WP.length} · 한국어를 ${LNAME[LANG()]}로 말하듯 써 보세요</div>
     <div class="ko big">${esc(s.ko)}</div>
     <textarea id="ans" placeholder="영어로 작성하세요" autocomplete="off" spellcheck="false"></textarea>
     <div class="row">
@@ -449,7 +465,7 @@ function viewWrite() {
     const v = $('#ans').value.trim(); if (!v) return;
     const d = diffHtml(s.en, v, s.rd);
     $('#result').innerHTML = `<div class="result"><div class="msg">모범 답안과 비교한 결과예요. 표현이 달라도 뜻이 통하면 괜찮아요 — 필요하면 ✨AI 첨삭을 써 보세요.</div>${d.html}
-      ${isJa() ? `<div class="ex">${jaHtml(s)}</div>` : ''}<div class="key">핵심 표현: <b>${esc(s.key)}</b></div><div><button id="say">▶ 모범 답안 듣기</button></div></div>`;
+      ${isCjk() ? `<div class="ex">${jaHtml(s)}</div>` : ''}<div class="key">핵심 표현: <b>${esc(s.key)}</b></div><div><button id="say">▶ 모범 답안 듣기</button></div></div>`;
     $('#say').onclick = () => speak(s.en, rate());
     bump('write');
   };
@@ -457,7 +473,7 @@ function viewWrite() {
     const v = $('#ans').value.trim(); if (!v) return;
     const out = $('#result'); out.innerHTML = '<div class="result msg">AI가 첨삭 중…</div>';
     try {
-      const LN = isJa() ? '일본어' : '영어';
+      const LN = LNAME[LANG()];
       const t = await claude(`한국인 폴리머 연구자가 ${LN} 회화 작문을 연습 중입니다.\n한국어 문장: ${s.ko}\n학습자의 ${LN}: ${v}\n모범 답안: ${s.en}\n\n다음 형식으로 한국어로 간결하게 피드백하세요.\n1) 판정: 의미가 통하는지, 문법/자연스러움 (한 줄)\n2) 교정문: 가장 자연스러운 구어체 ${LN} 한 문장${isJa() ? ' (한자가 있으면 히라가나 읽기도 괄호로)' : ''}\n3) 포인트: 고친 이유 1~2개`, 800);
       out.innerHTML = `<div class="result fb">${esc(t)}</div>`; bump('write');
     } catch (e) { out.innerHTML = `<div class="result err">${esc(e.message)}</div>`; }
@@ -512,7 +528,7 @@ function phraseReview() {
 
 /* ---------- AI 시나리오 생성 ---------- */
 function viewGen() {
-  const custom = store.get('custom', []).filter(c => isJa() ? c.lang === 'ja' : c.lang !== 'ja');
+  const custom = store.get('custom', []).filter(c => langOf(c) === LANG());
   view().innerHTML = `
   <div class="card">
     <h2>✨ 내 상황에 맞는 연습 문장 만들기</h2>
@@ -539,7 +555,7 @@ function viewGen() {
     if (!confirm('이 시나리오를 삭제할까요?')) return;
     store.set('customDeleted', [...store.get('customDeleted', []), b.dataset.del]);
     store.set('custom', store.get('custom', []).filter(c => c.id !== b.dataset.del));
-    if (store.get('sid') === b.dataset.del) store.set('sid', 'all'); if (store.get('sidJa') === b.dataset.del) store.set('sidJa', 'all');
+    if (store.get('sid') === b.dataset.del) store.set('sid', 'all'); if (store.get('sidJa') === b.dataset.del) store.set('sidJa', 'all'); if (store.get('sidZh') === b.dataset.del) store.set('sidZh', 'all');
     fillScenarioSel(); viewGen();
   });
   $('#go').onclick = async () => {
@@ -549,8 +565,12 @@ function viewGen() {
       const n = $('#cnt').value, lvl = $('#lvl').value;
       let j = null, lastErr = null;
       for (let k = 0; k < 3 && !j; k++) {   // 모델이 가끔 따옴표 때문에 깨진 JSON 을 줘서 최대 3번 다시 시도
-      const ja = isJa();
-      const t = await claude(ja ? `I am a Korean polymer (polypropylene) researcher who travels to Japan on business. Create a spoken-Japanese practice scenario (business Japanese, around JLPT N3-N2 level, polite です・ます and natural keigo) about: "${topic}".
+      const ja = isJa(), zh = isZh();
+      const t = await claude(zh ? `I am a Korean polymer (polypropylene) researcher and a complete beginner in Chinese (about HSK 3-4 level). Create a spoken-Mandarin practice scenario (simplified Chinese, simple common vocabulary, short sentences) about: "${topic}".
+Write ${n} ${lvl} natural sentences that I would really say or hear in this situation (a mix of questions, answers and useful reactions). Each sentence should be 6-18 Chinese characters. Do not use 儿化 (erhua) and do not use Latin letters or digits.
+Return ONLY valid JSON, no markdown, in this exact shape (the field name "en" must contain the CHINESE sentence):
+{"title":"짧은 한국어 제목","icon":"one emoji","sentences":[{"en":"Chinese sentence in simplified characters","rd":"pinyin with tone marks, ONE syllable per Chinese character, separated by single spaces, no punctuation (use yì/yí and bú/bù tone changes)","ko":"자연스러운 한국어 번역","key":"reusable chunk copied EXACTLY from the Chinese sentence (2-6 characters)"}]}
+Important: inside the JSON string values never use double quotes (use 「」 instead) and no line breaks.` : ja ? `I am a Korean polymer (polypropylene) researcher who travels to Japan on business. Create a spoken-Japanese practice scenario (business Japanese, around JLPT N3-N2 level, polite です・ます and natural keigo) about: "${topic}".
 Write ${n} ${lvl} natural sentences that I would really say or hear in this situation (a mix of questions, answers and useful reactions). Each sentence should be 12-40 characters.
 Return ONLY valid JSON, no markdown, in this exact shape (the field name "en" must contain the JAPANESE sentence):
 {"title":"짧은 한국어 제목","icon":"one emoji","sentences":[{"en":"Japanese sentence","rd":"the whole sentence written only in hiragana (katakana words stay katakana), no kanji","ko":"자연스러운 한국어 번역","key":"reusable chunk copied EXACTLY from the Japanese sentence (3-10 characters)"}]}
@@ -562,9 +582,9 @@ Important: inside the JSON string values never use double quotes (use single quo
         try { j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch (e) { lastErr = e; }
       }
       if (!j) throw lastErr || new Error('형식 오류');
-      const sentences = (j.sentences || []).filter(x => x.en && x.ko).map(x => ({ en: x.en.trim(), ...(ja ? { rd: String(x.rd || '').trim() } : {}), ko: x.ko.trim(), key: x.key && x.en.includes(x.key) ? x.key : (ja ? x.en.slice(0, 6) : x.en.split(' ').slice(0, 3).join(' ')) }));
+      const sentences = (j.sentences || []).filter(x => x.en && x.ko).map(x => ({ en: x.en.trim(), ...((ja || zh) ? { rd: String(x.rd || '').trim() } : {}), ko: x.ko.trim(), key: x.key && x.en.includes(x.key) ? x.key : ((ja || zh) ? x.en.slice(0, 6) : x.en.split(' ').slice(0, 3).join(' ')) }));
       if (!sentences.length) throw new Error('문장을 만들지 못했어요. 다시 시도해 주세요.');
-      const sc = { id: 'c' + Date.now(), icon: j.icon || '💬', title: j.title || topic.slice(0, 20), ...(ja ? { lang: 'ja' } : {}), sentences };
+      const sc = { id: 'c' + Date.now(), icon: j.icon || '💬', title: j.title || topic.slice(0, 20), ...((ja || zh) ? { lang: LANG() } : {}), sentences };
       store.set('custom', [...store.get('custom', []), sc]);
       store.set(sidKey(), sc.id); fillScenarioSel();
       S.genOpen = sc.id; S.genMsg = `<div class="result"><b>✅ “${esc(sc.title)}” ${sentences.length}문장 추가 완료!</b> 아래 목록에서 문장을 확인하고 바로 연습할 수 있어요.</div>`;
@@ -594,9 +614,9 @@ function viewSettings() {
     <div class="msg">AI 통화는 침묵해도 끊기지 않아요. 다 말하고 나서 <b>⏹ 말 끝(보내기)</b> 버튼을 누르면 AI가 대답해요. 따라말하기만 위 시간으로 자동 끊겨요.</div>
   </div>
   <div class="card"><h2>🔊 음성</h2>
-    ${isJa() ? `<label class="chk"><input type="checkbox" id="showRd" ${store.get('showRd', true) !== false ? 'checked' : ''}> 한자 위에 읽는 법(후리가나) 보여주기</label>` : ''}
-    <label class="f">${isJa() ? '일본어 목소리' : '영어 목소리 (미국·영국·호주 등 다양하게 들어 보세요)'}</label>
-    <select id="voice" style="width:100%"><option value="">자동 선택 (${esc(bestVoice()?.name || '기본')})</option>${vlist(isJa()).map(v => `<option value="${esc(v.name)}" ${v.name === store.get(isJa() ? 'voiceJa' : 'voice', '') ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select>
+    ${isCjk() ? `<label class="chk"><input type="checkbox" id="showRd" ${store.get('showRd', true) !== false ? 'checked' : ''}> 한자 위에 ${isZh() ? '병음(拼音)' : '읽는 법(후리가나)'} 보여주기</label>` : ''}
+    <label class="f">${isCjk() ? LNAME[LANG()] + ' 목소리' : '영어 목소리 (미국·영국·호주 등 다양하게 들어 보세요)'}</label>
+    <select id="voice" style="width:100%"><option value="">자동 선택 (${esc(bestVoice()?.name || '기본')})</option>${vlist(LANG()).map(v => `<option value="${esc(v.name)}" ${v.name === store.get(VKEY[LANG()], '') ? 'selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}</select>
     <div class="row"><button id="test">▶ 미리 듣기</button></div>
     <label class="f">기본 재생 속도</label>${rateSelect('rate')}
   </div>
@@ -620,8 +640,8 @@ function viewSettings() {
     $('#logout').onclick = () => { if (confirm('로그아웃할까요?')) Cloud.signOut(); };
   }
   if ($('#showRd')) $('#showRd').onchange = e => store.set('showRd', e.target.checked);
-  $('#voice').onchange = e => store.set(isJa() ? 'voiceJa' : 'voice', e.target.value);
-  $('#test').onclick = () => speak(isJa() ? 'はじめまして。ポリプロピレンのフィルムを研究しています。' : 'Nice to meet you. I work on polypropylene film.', rate());
+  $('#voice').onchange = e => store.set(VKEY[LANG()], e.target.value);
+  $('#test').onclick = () => speak(isJa() ? 'はじめまして。ポリプロピレンのフィルムを研究しています。' : isZh() ? '你好，很高兴认识你。我在研究塑料薄膜。' : 'Nice to meet you. I work on polypropylene film.', rate());
   $('#save').onclick = () => { store.set('apiKey', $('#key').value.trim()); store.set('model', $('#model').value.trim() || 'claude-haiku-5-5'); $('#saved').textContent = '저장됨 ✓'; };
   $('#export').onclick = () => {
     const data = {}; Object.keys(localStorage).filter(k => k.startsWith('ec:') && k !== 'ec:apiKey').forEach(k => data[k] = localStorage.getItem(k));
@@ -759,8 +779,20 @@ Reply with ONLY a JSON object, no markdown: {"say":"...","note":"..."}. Inside t
 - "say" = what you SPEAK aloud, in natural polite Japanese only (です・ます), 2-3 short sentences: (1) react warmly to what they said; (2) if they spoke Korean or their Japanese had mistakes / sounded unnatural, say the natural Japanese version like: こう言うと自然ですよ、「…」 (skip this if their Japanese was already natural); (3) ask ONE simple follow-up question to keep going. No romaji, no emoji, no lists.
 - "note" = Korean feedback shown on screen only (never spoken), max 3 short lines (keep it brief): first a verdict emoji and phrase (👍 자연스러워요! / 🙂 거의 맞아요 / ✏️ 이렇게 바꿔 보세요 / 🇰🇷→🇯🇵 일본어로는), then the corrected Japanese sentence in 「」 followed by its hiragana reading in parentheses if it contains kanji, then ONE short Korean reason or tip. If their sentence was already perfect, just praise in one line. For your very first greeting turn, note = "".
 If they say goodbye, say a brief goodbye in "say".`;
-const callSystem = (role, ja) => ja ? callSystemJa(role) : callSystemEn(role);
-const tutorSystem = (role, ja) => ja ? tutorSystemJa(role) : tutorSystemEn(role);
+const callSystemZh = role => `You are on a live phone call with a Korean polymer (PP) researcher who is a COMPLETE BEGINNER practicing Mandarin Chinese (about HSK 3-4 level). You play: ${role} (the role may be described in English, but you must speak Chinese).
+Rules: speak ONLY simple, natural spoken Mandarin in simplified characters, using common HSK 1-4 vocabulary and short sentences. No pinyin, no lists, no markdown, no emoji, no stage directions. Keep every turn to 1-3 short sentences, in this order:
+1) React naturally to what the user just said first (e.g. 「是吗，太好了」) so they feel heard.
+2) If the user's sentence had a grammar mistake or sounded unnatural, smoothly say the corrected, natural version in your reply, lightly like a friend, without lecturing. If it was already natural, skip this step and do NOT repeat it back.
+3) Then continue the conversation, usually with ONE very simple follow-up question.
+The user's words come from speech recognition, so interpret garbled words charitably and do not treat likely recognition errors as the user's mistakes. If the user says goodbye, reply with a brief goodbye.`;
+const tutorSystemZh = role => `You are a warm, encouraging private Mandarin Chinese tutor talking with a Korean polymer (PP) researcher who is a COMPLETE BEGINNER (about HSK 3-4 level) practicing by voice. Topic / situation for practice: ${role} (the topic may be described in English; you teach Chinese).
+The learner may speak Chinese, Korean, or a mix (when they cannot express something in Chinese they will say it in Korean). Their words come from speech recognition (set to Chinese), so do not treat likely recognition errors as their mistakes. When part of a sentence looks like nonsense, it may be a Korean word they dropped in: guess the Korean word from the sounds and context and give the Chinese word for it.
+Reply with ONLY a JSON object, no markdown: {"say":"...","note":"..."}. Inside the strings never use double quotes (use 「」 or single quotes instead) and no line breaks except \\n in note.
+- "say" = what you SPEAK aloud, in very simple natural Mandarin (simplified characters, HSK 1-4 words, no pinyin), 1-3 short sentences: (1) react warmly to what they said; (2) if they spoke Korean or their Chinese had mistakes / sounded unnatural, say the natural Chinese version like: 可以这样说：「…」 (skip this if their Chinese was already natural); (3) ask ONE simple follow-up question. No emoji, no lists.
+- "note" = Korean feedback shown on screen only (never spoken), max 3 short lines: first a verdict emoji and phrase (👍 자연스러워요! / 🙂 거의 맞아요 / ✏️ 이렇게 바꿔 보세요 / 🇰🇷→🇨🇳 중국어로는), then the corrected Chinese sentence in 「」 followed by its pinyin with tone marks in parentheses, then ONE short Korean reason or tip. If their sentence was already perfect, just praise in one line. For your very first greeting turn, note = "".
+If they say goodbye, say a brief goodbye in "say".`;
+const callSystem = (role, lg) => lg === 'zh' ? callSystemZh(role) : lg === 'ja' ? callSystemJa(role) : callSystemEn(role);
+const tutorSystem = (role, lg) => lg === 'zh' ? tutorSystemZh(role) : lg === 'ja' ? tutorSystemJa(role) : tutorSystemEn(role);
 
 async function claudeChat(system, messages, max = 300) { return aiRequest({ system, messages, max }); }
 const callApiMsgs = (msgs, mode) => {
@@ -780,13 +812,13 @@ const fmtDur = ms => `${Math.floor(ms / 60000)}분 ${Math.floor(ms / 1000) % 60}
 function viewCall() {
   if (S.call && S.call.live) return renderCallLive();
   if (S.callOpen) return renderCallDetail(S.callOpen);
-  const calls = store.get('calls', []).filter(c => isJa() ? c.lang === 'ja' : c.lang !== 'ja').sort((a, b) => b.ts - a.ts);
+  const calls = store.get('calls', []).filter(c => langOf(c) === LANG()).sort((a, b) => b.ts - a.ts);
   view().innerHTML = `
   <div class="card">
     <h2>📞 AI 통화</h2>
-    <div class="msg">AI와 ${isJa() ? '일본어' : '영어'}로 말해 보세요. 과외 방식에서는 막히면 🇰🇷 버튼으로 한국어로 말해도 돼요. AI가 말하면 듣고, 내가 말하고 잠깐 쉬면 AI가 바로 대답해요. 끝내면 대화 기록과 핵심 표현 정리가 저장돼요. (Chrome 권장)</div>
+    <div class="msg">AI와 ${LNAME[LANG()]}로 말해 보세요. 과외 방식에서는 막히면 🇰🇷 버튼으로 한국어로 말해도 돼요. AI가 말하면 듣고, 내가 말하고 잠깐 쉬면 AI가 바로 대답해요. 끝내면 대화 기록과 핵심 표현 정리가 저장돼요. (Chrome 권장)</div>
     <label class="f">방식</label>
-    <select id="callMode" style="width:100%"><option value="tutor">🧑‍🏫 ${isJa() ? '일본어' : '영어'} 과외 — 리액션 + 잘했는지 확인 + 교정 (한국어로 말해도 알려줘요)</option><option value="phone">📞 자연스러운 대화 — 전화처럼 대화만, 어색한 표현은 슬쩍 고쳐서</option></select>
+    <select id="callMode" style="width:100%"><option value="tutor">🧑‍🏫 ${LNAME[LANG()]} 과외 — 리액션 + 잘했는지 확인 + 교정 (한국어로 말해도 알려줘요)</option><option value="phone">📞 자연스러운 대화 — 전화처럼 대화만, 어색한 표현은 슬쩍 고쳐서</option></select>
     <label class="f">상황</label>
     <select id="callTopic" style="width:100%">${CALL_TOPICS.map(t => `<option value="${t.id}">${t.icon} ${esc(t.title)}</option>`).join('')}<option value="custom">✏️ 직접 입력</option></select>
     <input type="text" id="callCustom" style="width:100%;margin-top:8px" placeholder="예: 독일 고객사 구매 담당자, 납기 지연 사과 전화" hidden>
@@ -794,7 +826,7 @@ function viewCall() {
   </div>
   <div class="card">
     <h2>통화 기록</h2>
-    ${calls.length ? calls.map(c => `<div class="pb"><div class="t"><div><b>${esc((c.topic.icon || '💬') + ' ' + c.topic.title)}</b> · ${c.lang === 'ja' ? '🇯🇵 ' : ''}${c.mode === 'phone' ? '📞' : '🧑‍🏫'} ${fmtDT(c.ts)} · 내 발화 ${c.msgs.filter(m => m.r === 'me').length}회</div>${c.summary ? `<div class="ex">${esc(c.summary.summary || '')}</div>` : '<div class="msg">요약 전</div>'}</div><button class="small" data-open="${c.id}">보기</button></div>`).join('') : '<div class="msg">아직 통화 기록이 없어요.</div>'}
+    ${calls.length ? calls.map(c => `<div class="pb"><div class="t"><div><b>${esc((c.topic.icon || '💬') + ' ' + c.topic.title)}</b> · ${{ ja: '🇯🇵 ', zh: '🇨🇳 ' }[c.lang] || ''}${c.mode === 'phone' ? '📞' : '🧑‍🏫'} ${fmtDT(c.ts)} · 내 발화 ${c.msgs.filter(m => m.r === 'me').length}회</div>${c.summary ? `<div class="ex">${esc(c.summary.summary || '')}</div>` : '<div class="msg">요약 전</div>'}</div><button class="small" data-open="${c.id}">보기</button></div>`).join('') : '<div class="msg">아직 통화 기록이 없어요.</div>'}
   </div>`;
   const sel = $('#callTopic'), cu = $('#callCustom');
   sel.onchange = () => { cu.hidden = sel.value !== 'custom'; };
@@ -862,7 +894,7 @@ async function aiTurn() {
   const c = S.call; if (!c || !c.live) return;
   callStatus('thinking'); callErr('');
   let reply;
-  try { reply = (await claudeChat(c.mode === 'tutor' ? tutorSystem(c.role, c.lang === 'ja') : callSystem(c.role, c.lang === 'ja'), callApiMsgs(c.msgs, c.mode), c.mode === 'tutor' ? 1000 : 300)).trim(); }
+  try { reply = (await claudeChat(c.mode === 'tutor' ? tutorSystem(c.role, langOf(c)) : callSystem(c.role, langOf(c)), callApiMsgs(c.msgs, c.mode), c.mode === 'tutor' ? 1000 : 300)).trim(); }
   catch (e) { if (c.live) { callErr(e.message || String(e)); callStatus('idle'); } return; }
   if (!c.live) return;
   let note = '';
@@ -924,7 +956,7 @@ async function makeCallSummary(id) {
   const t = await claudeChat('You are an English coach for a Korean learner. Output ONLY valid JSON, no markdown. Inside JSON string values never use double quotes (use single quotes instead) and never use line breaks.',
     [{ role: 'user', content: `Below is a phone-practice conversation between a Korean learner (ME) and a partner (AI).
 Return JSON exactly like: {"summary":"한국어로 2~3문장 요약","phrases":[{"en":"useful English expression from the call, or a more natural version of what ME tried to say","ko":"한국어 뜻","tip":"한국어 한 줄 설명(쓰임/뉘앙스)"}],"fixes":[{"me":"what ME said (only if it had a real mistake or sounded unnatural)","better":"natural version","why":"한국어 이유"}]}
-${c.lang === 'ja' ? "IMPORTANT: this conversation is in JAPANESE (learner level JLPT N3). In phrases and fixes use JAPANESE: 'en' / 'me' / 'better' must be Japanese, and add an 'rd' field to each phrase with its hiragana reading.\n" : ''}Lines in ME may be Korean (Hangul): for those, put the natural English expression in phrases. Lines starting with 'NOTE:' are tutor feedback. Give 5-8 phrases and up to 5 fixes (empty array if none).
+${c.lang === 'zh' ? "IMPORTANT: this conversation is in MANDARIN CHINESE (learner is a beginner, about HSK 3-4). In phrases and fixes use simplified CHINESE: 'en' / 'me' / 'better' must be Chinese, and add an 'rd' field to each phrase with its pinyin with tone marks (ONE syllable per Chinese character, separated by spaces, no punctuation).\n" : ''}${c.lang === 'ja' ? "IMPORTANT: this conversation is in JAPANESE (learner level JLPT N3). In phrases and fixes use JAPANESE: 'en' / 'me' / 'better' must be Japanese, and add an 'rd' field to each phrase with its hiragana reading.\n" : ''}Lines in ME may be Korean (Hangul): for those, put the natural English expression in phrases. Lines starting with 'NOTE:' are tutor feedback. Give 5-8 phrases and up to 5 fixes (empty array if none).
 ${tr}` }], 2500);
   try { j0 = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); } catch (e) { lastErr = e; }
   }
@@ -949,14 +981,14 @@ function renderCallDetail(id, fresh) {
   </div>
   <div class="card"><div class="row"><button id="resum" class="small">🔄 요약 다시 만들기</button><button id="del" class="small">🗑 이 기록 삭제</button></div></div>`;
   $('#back').onclick = () => { S.callOpen = null; viewCall(); };
-  view().querySelectorAll('[data-say]').forEach(b => b.onclick = () => speak(c.msgs[+b.dataset.say].t, rate(), null, c.lang === 'ja'));
+  view().querySelectorAll('[data-say]').forEach(b => b.onclick = () => speak(c.msgs[+b.dataset.say].t, rate(), null, langOf(c)));
   $('#del').onclick = () => { if (!confirm('이 통화 기록을 삭제할까요?')) return; store.set('calls', store.get('calls', []).filter(x => x.id !== id)); const d = store.get('callsDeleted', []); d.push(id); store.set('callsDeleted', d); S.callOpen = null; viewCall(); };
   const paint = () => {
     const x = store.get('calls', []).find(y => y.id === id)?.summary; if (!x) return;
     $('#sum').innerHTML = `<div class="sumtxt">${esc(x.summary)}</div>
       <h3>🔑 주요 표현</h3>${(x.phrases || []).map((p, i) => `<div class="pb"><div class="t"><div><b>${jaHtml(p)}</b></div><div class="ex">${esc(p.ko || '')}${p.tip ? ' · ' + esc(p.tip) : ''}</div></div><button class="small" data-ph="${i}">▶</button></div>`).join('') || '<div class="msg">없음</div>'}
       ${(x.fixes || []).length ? `<h3>✏️ 이렇게 말하면 더 자연스러워요</h3>${x.fixes.map(f => `<div class="fix"><div class="w-miss">${esc(f.me)}</div><div class="w-ok">${esc(f.better)}</div><div class="msg">${esc(f.why || '')}</div></div>`).join('')}` : ''}`;
-    $('#sum').querySelectorAll('[data-ph]').forEach(b => b.onclick = () => speak(x.phrases[+b.dataset.ph].en, rate(), null, c.lang === 'ja'));
+    $('#sum').querySelectorAll('[data-ph]').forEach(b => b.onclick = () => speak(x.phrases[+b.dataset.ph].en, rate(), null, langOf(c)));
   };
   const gen = async () => {
     $('#sum').innerHTML = '<div class="msg">핵심 표현 정리를 만드는 중…</div>';
@@ -966,15 +998,68 @@ function renderCallDetail(id, fresh) {
   if (sm) paint(); else gen();
 }
 
-const VIEWS = { home: viewHome, shadow: viewShadow, listen: () => viewListen(true), write: viewWrite, phrase: viewPhrase, gen: viewGen, settings: viewSettings, call: viewCall };
+/* ---------- 중국어 단어장 ---------- */
+const vocabAll = () => (window.VOCAB_ZH || []).flatMap(g => g.w.map(w => ({ g: g.g, h: w[0], p: w[1], k: w[2] })));
+const vocabSel = () => { const a = vocabAll(), g = S.vg || 'all'; return g === 'all' ? a : a.filter(w => w.g === g); };
+function viewVocab() {
+  if (S.vq) return vocabQuiz();
+  const words = vocabSel(), known = new Set(store.get('zhKnown', [])), sel = S.vg || 'all';
+  const nk = words.filter(w => known.has(w.h)).length;
+  view().innerHTML = `
+  <div class="card"><h2>📚 중국어 단어장 <span class="msg">(HSK 3-4급 기본 ${vocabAll().length}단어)</span></h2>
+    <div class="vchips">${['all', ...(window.VOCAB_ZH || []).map(g => g.g)].map(g => `<button class="${g === sel ? 'on' : ''}" data-vg="${esc(g)}">${g === 'all' ? '전체' : esc(g)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><label><input type="checkbox" id="vhp" ${S.vhp ? 'checked' : ''}> 병음 가리기</label><label><input type="checkbox" id="vhk" ${S.vhk ? 'checked' : ''}> 뜻 가리기</label></div>
+    <div class="row" style="margin-top:10px"><button id="vquiz" class="primary">🎯 퀴즈 시작 (${words.length}단어)</button><span class="msg">외움 ${nk} / ${words.length}</span></div>
+    <div class="msg">가린 글자는 눌러서 볼 수 있어요. ▶ 로 발음을 듣고, ☐ 를 눌러 외운 단어를 표시하세요.</div>
+  </div>
+  <div class="card">${words.map((w, i) => `<div class="pb"><div class="t"><div><b class="vh">${esc(w.h)}</b> <span class="vp ${S.vhp ? 'blur' : ''}">${esc(w.p)}</span></div><div class="msg vk ${S.vhk ? 'blur' : ''}">${esc(w.k)}</div></div><button class="small" data-vsay="${i}">▶</button><button class="small" data-vkn="${i}">${known.has(w.h) ? '✅' : '☐'}</button></div>`).join('')}</div>`;
+  view().querySelectorAll('[data-vg]').forEach(b => b.onclick = () => { S.vg = b.dataset.vg; viewVocab(); });
+  $('#vhp').onchange = e => { S.vhp = e.target.checked; viewVocab(); };
+  $('#vhk').onchange = e => { S.vhk = e.target.checked; viewVocab(); };
+  view().querySelectorAll('.vp.blur,.vk.blur').forEach(e => e.onclick = () => e.classList.remove('blur'));
+  view().querySelectorAll('[data-vsay]').forEach(b => b.onclick = () => speak(words[+b.dataset.vsay].h, 0.85, null, 'zh'));
+  view().querySelectorAll('[data-vkn]').forEach(b => b.onclick = () => {
+    const h = words[+b.dataset.vkn].h, k = new Set(store.get('zhKnown', [])); k.has(h) ? k.delete(h) : k.add(h);
+    store.set('zhKnown', [...k]); b.textContent = k.has(h) ? '✅' : '☐';
+  });
+  $('#vquiz').onclick = () => { if (words.length < 4) return; S.vq = { score: 0, n: 0 }; nextVocab(); };
+}
+function nextVocab() {
+  const words = vocabSel(), known = new Set(store.get('zhKnown', []));
+  const unk = words.filter(w => !known.has(w.h)), src = unk.length ? unk : words;
+  const w = src[Math.floor(Math.random() * src.length)];
+  const opts = [w]; while (opts.length < 4) { const o = vocabAll()[Math.floor(Math.random() * vocabAll().length)]; if (!opts.some(x => x.h === o.h || x.k === o.k)) opts.push(o); }
+  opts.sort(() => Math.random() - 0.5);
+  S.vq.cur = { w, opts, done: false };
+  vocabQuiz(); speak(w.h, 0.85, null, 'zh');
+}
+function vocabQuiz() {
+  const q = S.vq, { w, opts, done } = q.cur;
+  view().innerHTML = `
+  <div class="card"><h2>🎯 단어 퀴즈 <span class="msg">${q.score} / ${q.n} 정답</span></h2>
+    <div style="text-align:center;margin:10px 0"><div class="vbig">${esc(w.h)}</div><div class="msg vp">${esc(w.p)}</div><button id="vq-say" class="small">▶ 다시 듣기</button></div>
+    <div class="vopts">${opts.map((o, i) => `<button data-o="${i}" class="vopt ${done ? (o.h === w.h ? 'ok' : (q.pick === i ? 'bad' : '')) : ''}" ${done ? 'disabled' : ''}>${esc(o.k)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button id="vq-next" class="primary" ${done ? '' : 'disabled'}>다음 →</button><button id="vq-end">그만하기</button></div>
+  </div>`;
+  $('#vq-say').onclick = () => speak(w.h, 0.85, null, 'zh');
+  view().querySelectorAll('[data-o]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.o, ok = opts[i].h === w.h, k = new Set(store.get('zhKnown', []));
+    q.n++; q.pick = i; q.cur.done = true; if (ok) { q.score++; k.add(w.h); } else k.delete(w.h);
+    store.set('zhKnown', [...k]); bump('vocab'); vocabQuiz();
+  });
+  $('#vq-next').onclick = nextVocab;
+  $('#vq-end').onclick = () => { S.vq = null; viewVocab(); };
+}
+
+const VIEWS = { home: viewHome, shadow: viewShadow, listen: () => viewListen(true), write: viewWrite, phrase: viewPhrase, vocab: viewVocab, gen: viewGen, settings: viewSettings, call: viewCall };
 function go(tab) {
-  if (isJa() && JA_HIDDEN.includes(tab)) tab = 'shadow';
+  if (tabHidden(tab)) tab = 'shadow';
   if (tab === 'home') S.sparkUntil = Date.now() + 1500;   // 홈에 들어왔을 때만 막대 애니메이션
   if (tab === 'call' && S.call && S.call.live) return;   // 통화 중 탭을 다시 눌러도 끊기지 않게
   stopAll();
   if (tab === 'shadow' && (S.si == null || store.get('tab', 'shadow') !== 'shadow')) S.si = resumeIdx();
   store.set('tab', tab);
-  $('.scenario').hidden = tab === 'home' || tab === 'call';
+  $('.scenario').hidden = tab === 'home' || tab === 'call' || tab === 'vocab';
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   if (tab === 'listen') { S.ls = null; newListen(true); } else VIEWS[tab]();
   window.scrollTo(0, 0);
@@ -988,10 +1073,12 @@ $('#scenarioSel').onchange = e => { store.set(sidKey(), e.target.value); S.si = 
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => go(b.dataset.tab));
 fillScenarioSel(); renderStats();
 // ---------- 언어 전환 (영어 ⇄ 일본어) ----------
-const JA_HIDDEN = ['listen', 'write'];   // 일본어 모드에서는 리스닝·영작 탭을 숨김
+const JA_HIDDEN = ['listen', 'write'];   // 일본어·중국어 모드에서는 리스닝·영작 탭을 숨김
+const tabHidden = t => (isCjk() && JA_HIDDEN.includes(t)) || (t === 'vocab' && !isZh());   // 단어장은 중국어 모드에서만
+const LBTN = { en: '🇺🇸<span> English</span>', ja: '🇯🇵<span> 日本語</span>', zh: '🇨🇳<span> 中文</span>' };
 function renderLangBtn() {
-  const b = $('#langBtn'); if (b) b.innerHTML = isJa() ? '🇯🇵<span> 日本語</span>' : '🇺🇸<span> English</span>';
-  document.querySelectorAll('nav [data-tab]').forEach(n => { n.hidden = isJa() && JA_HIDDEN.includes(n.dataset.tab); });
+  const b = $('#langBtn'); if (b) b.innerHTML = LBTN[LANG()];
+  document.querySelectorAll('nav [data-tab]').forEach(n => { n.hidden = tabHidden(n.dataset.tab); });
 }
 function setLang(l) {
   stopAll(); store.set('lang', l);
@@ -999,7 +1086,7 @@ function setLang(l) {
   fillScenarioSel(); S.si = resumeIdx(); renderLangBtn();
   go(store.get('tab', 'home'));
 }
-$('#langBtn').onclick = () => setLang(isJa() ? 'en' : 'ja');
+$('#langBtn').onclick = () => setLang({ en: 'ja', ja: 'zh', zh: 'en' }[LANG()]);
 renderLangBtn();
 // ---------- 오른쪽 위: 로그인됨 표시 + 로그아웃 ----------
 function renderMe() {

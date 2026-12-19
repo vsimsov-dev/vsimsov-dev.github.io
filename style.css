@@ -226,3 +226,15 @@ ruby rt{font-size:.5em;color:var(--sub);font-weight:400;letter-spacing:0}
 nav [data-tab][hidden]{display:none!important}
 ruby{ruby-align:center}
 ruby rt{letter-spacing:0;font-weight:400}
+
+/* ---------- 중국어 단어장 ---------- */
+.vchips{display:flex;flex-wrap:wrap;gap:6px}
+.vchips button{min-height:0;padding:5px 12px;font-size:14px;border:1px solid var(--line);border-radius:999px;background:#fff;cursor:pointer}
+.vchips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.vh{font-size:22px}
+.vp{color:var(--sub);font-size:14px;margin-left:6px}
+.vbig{font-size:56px;font-weight:700;line-height:1.2}
+.vopts{display:grid;gap:8px}
+.vopt{text-align:left;padding:12px;font-size:16px}
+.vopt.ok{background:#e6f6ea;border-color:#2e9e4f}
+.vopt.bad{background:#fde8e8;border-color:#d33}
