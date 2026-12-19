@@ -287,6 +287,7 @@ function tokens(s) {
       .map(ch => ({ raw: ch, n: ch.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).toLowerCase() }));
   }
   return s.replace(/\b(\d{1,2}):([0-5]\d)\b/g, (_, h, mm) => mm === '00' ? h : `${h} ${mm}`)   // 8:00 = eight, 8:30 = eight thirty
+    .replace(/\bso\s+young\b/gi, 'Soyoung')   // 음성 인식이 이름 '소영(Soyoung)'을 "so young"으로 잘못 끊어 듣는 문제 보정
     .split(/[\s-]+/).filter(Boolean)   // check-out = check out 처럼 하이픈도 띄어쓰기로 취급
     .map(w => ({ raw: w, n: numNorm(w.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9']/g, '')) }))
     .filter(x => x.n);
