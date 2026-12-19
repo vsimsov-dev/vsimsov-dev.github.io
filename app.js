@@ -701,7 +701,7 @@ function langChips(raw) {
   return `<div class="plangs">${['en', 'ja', 'zh'].map(lg => {
     const n = langDay(raw[today()], lg); let wk = 0;
     for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (langDay(raw[today(d)], lg)) wk++; }
-    return `<span class="pl ${n ? 'on' : ''}" title="${LNAME[lg]}: 오늘 ${n}회 · 최근 7일 중 ${wk}일"><i>${LFLAG[lg]}</i><b>${n || '–'}</b><em>주${wk}일</em></span>`;
+    return `<span class="pl ${n ? 'on' : ''}" title="${LNAME[lg]}: 오늘 ${n}회 · 최근 7일 중 ${wk}일"><i>${LFLAG[lg]}</i><b>${n}회</b><em>주${wk}일</em></span>`;
   }).join('')}</div>`;
 }
 function viewHome() {
