@@ -697,13 +697,14 @@ async function loadShared() {
 }
 // 언어별 공부 기록: 'L언어' 키가 없는 예전 기록은 영어로 본다
 const langDay = (t, lg) => !t ? 0 : Object.keys(t).some(k => /^L(en|ja|zh)$/.test(k)) ? (t['L' + lg] || 0) : dayTotal(legacyFor(t, lg));
-// 사람별 언어별 한눈에: 오늘 횟수 + 최근 7일 중 공부한 날
+// 사람별 언어별 한눈에: 이번 달(달력에 표시된 달) 총 횟수 + 공부한 날 수
 const LFLAG = { en: '🇺🇸', ja: '🇯🇵', zh: '🇨🇳' };
 function langChips(raw) {
+  const { y, m } = S.cal, days = new Date(y, m + 1, 0).getDate();
   return `<div class="plangs">${['en', 'ja', 'zh'].map(lg => {
-    const n = langDay(raw[today()], lg); let wk = 0;
-    for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); if (langDay(raw[today(d)], lg)) wk++; }
-    return `<span class="pl ${n ? 'on' : ''}" title="${LNAME[lg]}: 오늘 ${n}회 · 최근 7일 중 ${wk}일"><i>${LFLAG[lg]}</i><b>${n}회</b><em>주${wk}일</em></span>`;
+    let count = 0, cnt = 0;
+    for (let d = 1; d <= days; d++) { const n = langDay(raw[today(new Date(y, m, d))], lg); if (n) { count += n; cnt++; } }
+    return `<span class="pl ${count ? 'on' : ''}" title="${LNAME[lg]}: 이번 달 ${count}회 · ${cnt}일"><i>${LFLAG[lg]}</i><b>${count}회</b><em>${cnt}일</em></span>`;
   }).join('')}</div>`;
 }
 function viewHome() {
@@ -716,9 +717,9 @@ function viewHome() {
   const lead = new Date(y, m, 1).getDay(), days = new Date(y, m + 1, 0).getDate();
   const key = d => today(new Date(y, m, d));
   const sumOf = p => {
-    let month = 0, count = 0;
-    for (let d = 1; d <= days; d++) { const n = dayTotal(p.stats[key(d)]); if (n) { month++; count += n; } }
-    return { streak: streakOf(p.stats), month, count, all: Object.keys(p.stats).filter(k => dayTotal(p.stats[k])).length, todayDone: !!dayTotal(p.stats[today()]) };
+    let month = 0;
+    for (let d = 1; d <= days; d++) { if (dayTotal(p.stats[key(d)])) month++; }
+    return { streak: streakOf(p.stats), month, all: Object.keys(p.stats).filter(k => dayTotal(p.stats[k])).length, todayDone: !!dayTotal(p.stats[today()]) };
   };
   const sums = people.map(sumOf), mine = sums[0];
   const cells = [];
@@ -743,8 +744,7 @@ function viewHome() {
   };
   const board = people.length > 1
     ? `<div class="board">${people.map((p, i) => `<div class="pcard ${p.me ? 'mine' : ''}"><span class="pav">${avImg(p)}</span>
-        <div class="pmid"><div class="pname">${esc(p.name)}${p.me ? ' (나)' : ''}${sums[i].todayDone ? ' <span class="tdone">오늘 ✓</span>' : ''}</div>${langChips(p.stats)}</div>
-        <div class="pnums"><div><b>${sums[i].streak}</b><span>연속</span></div><div><b>${sums[i].month}</b><span>이번 달</span></div><div><b>${sums[i].all}</b><span>전체</span></div></div></div>`).join('')}</div>`
+        <div class="pmid"><div class="pname">${esc(p.name)}${p.me ? ' (나)' : ''}${sums[i].todayDone ? ' <span class="tdone">오늘 ✓</span>' : ''}</div>${langChips(p.stats)}</div></div>`).join('')}</div>`
     : `<div class="homesum">
         <div><b>${mine.streak}</b><span>연속 일수</span></div>
         <div><b>${mine.month}</b><span>이번 달 공부한 날</span></div>
@@ -766,7 +766,6 @@ function viewHome() {
     <div class="daydetail">
       <b>${esc(S.calSel.replace(/-/g, '.'))}</b>
       ${people.length > 1 ? people.map(p => `<div class="drow"><b>${esc(p.name)}</b>${rowOf(p)}</div>`).join('') : rowOf(me)}
-      ${mine.count ? `<div class="msg">이번 달 총 ${mine.count}회 연습</div>` : ''}
     </div>
   </div>`;
   const shift = d => { const t = new Date(y, m + d, 1); S.cal = { y: t.getFullYear(), m: t.getMonth() }; viewHome(); };
@@ -1034,7 +1033,7 @@ function renderCallDetail(id, fresh) {
 
 /* ---------- 단어장 (중국어·일본어) ---------- */
 const vdata = () => (window['VOCAB_' + LANG().toUpperCase()] || []);
-const knownKey = () => isZh() ? knownKey() : 'jaKnown';
+const knownKey = () => isZh() ? 'zhKnown' : 'jaKnown';
 const vocabAll = () => vdata().flatMap(g => g.w.map(w => ({ g: g.g, h: w[0], p: w[1], k: w[2] })));
 const vocabSel = () => { const a = vocabAll(), g = S.vg || 'all'; return g === 'all' ? a : a.filter(w => w.g === g); };
 function viewVocab() {

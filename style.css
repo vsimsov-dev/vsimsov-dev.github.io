@@ -107,10 +107,6 @@ nav i{font-style:normal;margin-right:4px}
 .pav img,.pav .ini{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .pname{flex:1;min-width:0;font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tdone{font-size:11px;color:var(--ok);font-weight:600;margin-left:4px}
-.pnums{display:flex;gap:12px;flex:none}
-.pnums div{text-align:center;line-height:1.2}
-.pnums b{display:block;font-size:17px;color:var(--accent)}
-.pnums span{font-size:11px;color:var(--sub)}
 .day .avs{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:14% 6% 6%}
 .day .avs img,.day .avs .ini{flex:none;height:100%;max-height:100%;aspect-ratio:1/1;width:auto;border-radius:50%;object-fit:cover;font-size:13px;border:2px solid #fff;box-shadow:0 0 0 1px #9bd5b2;box-sizing:border-box}
 .day .avs>*+*{margin-left:-22%}   /* 여러 명이면 살짝 겹쳐서 동그라미 나란히 */
@@ -271,7 +267,7 @@ ruby rt{letter-spacing:0;font-weight:400}
 .pko{margin-top:2px;font-size:15px;color:var(--sub)}
 
 /* 사람 카드 가운데: 언어별 칩 (컴팩트) */
-.pmid .plangs{flex-basis:auto;gap:4px;margin-top:6px;flex-wrap:nowrap}
+.pmid .plangs{flex-basis:auto;gap:4px;margin-top:6px;flex-wrap:wrap}
 .pmid .pl{padding:2px 7px;gap:3px;font-size:12px;white-space:nowrap}
 .pmid .pl b{font-size:13px}
 .pmid .pl em{font-size:11px;color:var(--sub)}
