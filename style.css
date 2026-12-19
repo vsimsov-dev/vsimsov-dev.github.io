@@ -263,3 +263,9 @@ ruby rt{letter-spacing:0;font-weight:400}
 .pl b{font-weight:600;color:inherit}
 .pl em{font-style:normal}
 .pl.on{border-color:#2e9e4f;color:#1f7a3a;background:#f0faf3}
+
+/* 표현집 순서: 핵심 표현(위) → 예문 → 해석 */
+.pkey{margin-top:0;font-size:18px;font-weight:600}
+.pkey .kmean{font-size:15px;font-weight:400}
+.pen{margin-top:6px;font-size:15px;font-weight:400;color:var(--sub)}
+.pko{margin-top:2px;font-size:15px;color:var(--sub)}

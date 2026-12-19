@@ -514,7 +514,7 @@ function phraseList() {
   const sid = sidNow();
   const list = scenarios().filter(s => sid === 'all' || s.id === sid);
   $('#pbBody').innerHTML = list.map(sc => `<div class="card"><h2>${sc.icon || '💬'} ${esc(sc.title)}</h2>
-    ${sc.sentences.map((x, i) => `<div class="pb"><div class="t"><div class="pen">${jaHtml(x)}</div><div class="pko">${esc(x.ko)}</div><div class="pkey"><span class="k">${esc(x.key)}</span>${keyMean(x) ? ` <span class="kmean">= ${esc(keyMean(x))}</span>` : ''}</div></div><button class="small" data-say="${esc(sc.id)}:${i}">▶</button></div>`).join('')}</div>`).join('');
+    ${sc.sentences.map((x, i) => `<div class="pb"><div class="t"><div class="pkey"><span class="k">${esc(x.key)}</span>${keyMean(x) ? ` <span class="kmean">= ${esc(keyMean(x))}</span>` : ''}</div><div class="pen">${jaHtml(x)}</div><div class="pko">${esc(x.ko)}</div></div><button class="small" data-say="${esc(sc.id)}:${i}">▶</button></div>`).join('')}</div>`).join('');
   document.querySelectorAll('[data-say]').forEach(b => b.onclick = () => {
     const [id, i] = b.dataset.say.split(':'); speak(list.find(s => s.id === id).sentences[+i].en, rate());
   });
