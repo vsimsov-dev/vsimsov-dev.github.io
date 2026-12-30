@@ -1,1 +1,15 @@
-[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"io.github.vsimsov_dev.kinungeum","sha256_cert_fingerprints":["59:6F:C8:CA:DE:6F:53:E6:B3:25:F0:55:C0:79:DB:E3:15:C7:E4:06:8F:D5:5B:E0:A4:7A:74:4B:8D:3C:17:B9"]}}]
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.vsimsov_dev.kinungeum",
+      "sha256_cert_fingerprints": [
+        "59:6F:C8:CA:DE:6F:53:E6:B3:25:F0:55:C0:79:DB:E3:15:C7:E4:06:8F:D5:5B:E0:A4:7A:74:4B:8D:3C:17:B9",
+        "D2:7A:F3:37:8C:C4:C5:D9:17:FA:C4:34:33:2A:F1:DB:30:D1:B8:00:34:3D:3B:05:AF:BB:F1:F1:A9:8E:8F:34"
+      ]
+    }
+  }
+]
